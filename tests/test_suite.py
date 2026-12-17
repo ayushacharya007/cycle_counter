@@ -1,0 +1,226 @@
+"""Automated verification suite for CycleCare PWA."""
+
+import json
+import os
+import re
+import subprocess
+import unittest
+from html.parser import HTMLParser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class IdCollector(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = set()
+
+    def handle_starttag(self, tag, attrs):
+        for k, v in attrs:
+            if k == "id" and v:
+                self.ids.add(v)
+
+
+def run_jxa(script_source: str) -> str:
+    proc = subprocess.run(
+        ["osascript", "-l", "JavaScript", "-e", script_source],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise AssertionError(f"JXA execution failed:\nSTDERR: {proc.stderr}\nSTDOUT: {proc.stdout}")
+    return proc.stdout.strip()
+
+
+def strip_esm(source: str) -> str:
+    # Remove import blocks and export keywords for direct JavaScriptCore evaluation
+    source = re.sub(r"import\s+\{[\s\S]*?\}\s+from\s+[\"'][^\"']+[\"'];?", "", source)
+    source = re.sub(r"^\s*export\s+", "", source, flags=re.MULTILINE)
+    return source
+
+
+class CycleCareStaticAndLogicTests(unittest.TestCase):
+    def test_manifest_and_sw_assets_exist(self):
+        manifest = json.loads((ROOT / "manifest.webmanifest").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["display"], "standalone")
+        for icon in manifest["icons"]:
+            rel = icon["src"].lstrip("./")
+            path = ROOT / rel
+            self.assertTrue(path.is_file(), f"Missing manifest icon: {path}")
+            self.assertGreater(path.stat().st_size, 0)
+
+        sw_text = (ROOT / "sw.js").read_text(encoding="utf-8")
+        match = re.search(r"APP_SHELL\s*=\s*\[([\s\S]*?)\];", sw_text)
+        self.assertIsNotNone(match, "APP_SHELL array missing in sw.js")
+        entries = re.findall(r'["\']([^"\']+)["\']', match.group(1))
+        self.assertGreater(len(entries), 5)
+        for entry in entries:
+            if entry == "./":
+                continue
+            path = ROOT / entry.lstrip("./")
+            self.assertTrue(path.is_file(), f"Missing sw.js asset: {path}")
+
+    def test_all_dom_ids_in_app_js_exist_in_html(self):
+        parser = IdCollector()
+        parser.feed((ROOT / "index.html").read_text(encoding="utf-8"))
+        app_js = (ROOT / "js" / "app.js").read_text(encoding="utf-8")
+        referenced = set(re.findall(r'\$\(["\']([^"\']+)["\']\)', app_js))
+        self.assertGreater(len(referenced), 20)
+        missing = sorted(referenced - parser.ids)
+        self.assertEqual(missing, [], f"IDs referenced in app.js but missing in index.html: {missing}")
+
+    def test_app_js_parses_cleanly(self):
+        storage_js = strip_esm((ROOT / "js" / "storage.js").read_text(encoding="utf-8"))
+        timer_js = strip_esm((ROOT / "js" / "timer.js").read_text(encoding="utf-8"))
+        app_js = strip_esm((ROOT / "js" / "app.js").read_text(encoding="utf-8"))
+
+        # Check syntax compilation of app.js inside Function constructor
+        check_script = (
+            "var fn = new Function(" + json.dumps(storage_js + "\n" + timer_js + "\n" + app_js) + ");"
+            "JSON.stringify({ compiled: typeof fn === 'function' });"
+        )
+        out = json.loads(run_jxa(check_script))
+        self.assertTrue(out["compiled"])
+
+    def test_storage_and_timer_unit_tests(self):
+        storage_js = strip_esm((ROOT / "js" / "storage.js").read_text(encoding="utf-8"))
+        timer_js = strip_esm((ROOT / "js" / "timer.js").read_text(encoding="utf-8"))
+
+        shims = """
+        function URLSearchParams(qs) {
+          this._map = {};
+          var clean = String(qs || "").replace(/^\\?/, "");
+          if (clean) {
+            var pairs = clean.split("&");
+            for (var i = 0; i < pairs.length; i++) {
+              var idx = pairs[i].indexOf("=");
+              var k = idx >= 0 ? decodeURIComponent(pairs[i].slice(0, idx)) : decodeURIComponent(pairs[i]);
+              var v = idx >= 0 ? decodeURIComponent(pairs[i].slice(idx + 1)) : "";
+              if (k) this._map[k] = v;
+            }
+          }
+        }
+        URLSearchParams.prototype.get = function(k) { return Object.prototype.hasOwnProperty.call(this._map, k) ? this._map[k] : null; };
+        URLSearchParams.prototype.set = function(k, v) { this._map[k] = String(v); };
+        URLSearchParams.prototype.toString = function() {
+          var keys = Object.keys(this._map);
+          var out = [];
+          for (var i = 0; i < keys.length; i++) {
+            out.push(encodeURIComponent(keys[i]) + "=" + encodeURIComponent(this._map[keys[i]]));
+          }
+          return out.join("&");
+        };
+        function URL(raw) {
+          var qIdx = raw.indexOf("?");
+          this._base = qIdx >= 0 ? raw.slice(0, qIdx) : raw;
+          this.search = qIdx >= 0 ? raw.slice(qIdx) : "";
+          this.searchParams = new URLSearchParams(this.search);
+        }
+        URL.prototype.toString = function() {
+          var qs = this.searchParams.toString();
+          return qs ? this._base + "?" + qs : this._base;
+        };
+        function assert(cond, msg) {
+          if (!cond) throw new Error("Assertion failed: " + msg);
+        }
+        """
+
+        tests = """
+        // 1. Default state & thresholds (40 / 45 / 50)
+        var s = createDefaultState();
+        assert(s.currentCount === 0, "default count 0");
+        assert(s.settings.thresholds.remind === 40, "default remind 40");
+        assert(s.settings.thresholds.warn === 45, "default warn 45");
+        assert(s.settings.thresholds.overdue === 50, "default overdue 50");
+
+        assert(computeCycleStatus(0, s.settings.thresholds).level === "healthy", "0 is healthy");
+        assert(computeCycleStatus(39, s.settings.thresholds).level === "healthy", "39 is healthy");
+        assert(computeCycleStatus(40, s.settings.thresholds).level === "remind", "40 is remind");
+        assert(computeCycleStatus(44, s.settings.thresholds).level === "remind", "44 is remind");
+        assert(computeCycleStatus(45, s.settings.thresholds).level === "warn", "45 is warn");
+        assert(computeCycleStatus(49, s.settings.thresholds).level === "warn", "49 is warn");
+        assert(computeCycleStatus(50, s.settings.thresholds).level === "overdue", "50 is overdue");
+        assert(computeCycleStatus(61, s.settings.thresholds).remainingToOverdue === 0, "61 remaining 0");
+
+        // 2. Log, undo, delete, manual adjust
+        s = logWashCycle(s, { type: "Heavy", timestamp: 1000000 });
+        s = logWashCycle(s, { type: "Quick", timestamp: 2000000 });
+        assert(s.currentCount === 2, "count 2 after 2 logs");
+        assert(s.totalLifetimeWashes === 2, "lifetime 2");
+        assert(s.washHistory[0].type === "Quick", "newest first");
+
+        s = undoLastWash(s);
+        assert(s.currentCount === 1, "undo brings count to 1");
+        assert(s.washHistory.length === 1, "history len 1");
+
+        s = deleteWashEntry(s, s.washHistory[0].id);
+        assert(s.currentCount === 0, "delete brings count to 0");
+
+        s = setManualCount(s, 46);
+        assert(s.currentCount === 46, "manual count 46");
+        s = undoLastWash(s);
+        assert(s.currentCount === 45, "undo works on manual count too");
+
+        // 3. Descale recording & reset
+        s = recordDescale(s, { note: "Affresh", timestamp: 3000000 });
+        assert(s.currentCount === 0, "descale resets count to 0");
+        assert(s.descaleHistory.length === 1, "1 descale logged");
+        assert(s.descaleHistory[0].cyclesAtDescale === 45, "cyclesAtDescale 45");
+        assert(s.descaleHistory[0].wasOverdue === false, "45 not overdue");
+
+        // 4. Settings validation & custom presets
+        s = updateSettings(s, { thresholds: { remind: 35, warn: 30, overdue: 40 } });
+        assert(s.settings.thresholds.warn >= s.settings.thresholds.remind, "warn >= remind enforced");
+        assert(s.settings.thresholds.overdue >= s.settings.thresholds.warn, "overdue >= warn enforced");
+
+        var presetCountBefore = s.settings.presets.length;
+        s = addCustomPreset(s, { minutes: 105, label: "Sanitize" });
+        assert(s.settings.presets.length === presetCountBefore + 1, "custom preset added");
+        var added = s.settings.presets.filter(function(p) { return p.minutes === 105; })[0];
+        s = removePreset(s, added.id);
+        assert(s.settings.presets.length === presetCountBefore, "custom preset removed");
+
+        // 5. Shortcut URL build & parse
+        var built = buildShortcutUrl("https://ayushacharya007.github.io/cycle_counter/", { type: "Hot", timerMinutes: 75 });
+        assert(built.indexOf("action=log") >= 0 && built.indexOf("type=Hot") >= 0 && built.indexOf("timer=75") >= 0, "built URL params");
+        var parsed = parseShortcutParams("?action=log&type=Hot&timer=75");
+        assert(parsed.action === "log" && parsed.type === "Hot" && parsed.timerMinutes === 75, "parsed URL params");
+
+        // 6. Malformed backup normalization
+        var norm = normalizeState({ currentCount: -5, settings: { theme: "neon", thresholds: { remind: 0 } } });
+        assert(norm.currentCount === 0, "negative count clamped");
+        assert(norm.settings.theme === "system", "invalid theme defaults to system");
+        assert(norm.settings.thresholds.remind === 1, "remind min clamped to 1");
+
+        // 7. Timer lifecycle
+        var t0 = 100000000;
+        var tm = startTimerState({ minutes: 50, label: "Custom", now: t0 });
+        var snap1 = getTimerSnapshot(tm, t0 + 10 * 60 * 1000);
+        assert(snap1.status === "running" && snap1.remainingSec === 40 * 60, "timer 40m left");
+
+        tm = pauseTimerState(tm, t0 + 10 * 60 * 1000);
+        var snapPaused = getTimerSnapshot(tm, t0 + 30 * 60 * 1000);
+        assert(snapPaused.status === "paused" && snapPaused.remainingSec === 40 * 60, "paused stays at 40m");
+
+        tm = resumeTimerState(tm, t0 + 30 * 60 * 1000);
+        tm = extendTimerState(tm, 5, t0 + 30 * 60 * 1000);
+        var snapExt = getTimerSnapshot(tm, t0 + 30 * 60 * 1000);
+        assert(snapExt.remainingSec === 45 * 60, "extended to 45m");
+
+        var snapDone = getTimerSnapshot(tm, t0 + 80 * 60 * 1000);
+        assert(snapDone.status === "completed" && snapDone.remainingSec === 0, "timer completed");
+
+        assert(formatDurationClock(3665) === "1:01:05", "clock format H:MM:SS");
+        assert(formatPresetMinutes(90) === "1h 30m", "preset format 1h 30m");
+
+        JSON.stringify({ passed: true });
+        """
+
+        out = json.loads(run_jxa(shims + "\n" + storage_js + "\n" + timer_js + "\n" + tests))
+        self.assertTrue(out["passed"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

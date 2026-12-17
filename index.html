@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CycleCare" />
+  <meta name="theme-color" content="#0284c7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#070d19" media="(prefers-color-scheme: dark)" />
+  <meta name="description" content="Track washing machine cycles, get descale reminders at 40/45/50 cycles, and run custom wash timers—100% private and offline." />
+
+  <title>CycleCare — Washer &amp; Descale Tracker</title>
+
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+  </div>
+
+  <!-- Toast Banner -->
+  <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div class="brand">
+        <div class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="2" width="18" height="20" rx="4"></rect>
+            <line x1="3" y1="7.5" x2="21" y2="7.5"></line>
+            <circle cx="7.5" cy="4.8" r="1" fill="currentColor" stroke="none"></circle>
+            <circle cx="12" cy="14.5" r="4.5"></circle>
+            <path d="M8.4 15.2c1.2-.9 2.4-.9 3.6 0s2.4.9 3.6 0"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 id="header-machine-name">My Washer</h1>
+          <p id="header-subtitle" class="subtitle">Descale tracker &amp; timer</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <span id="offline-pill" class="pill pill-subtle" hidden>Offline</span>
+        <button id="btn-theme-toggle" class="icon-btn" type="button" aria-label="Switch color theme" title="Switch theme">
+          <svg id="icon-theme" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main class="main-content">
+      <!-- ==================== VIEW: HOME ==================== -->
+      <section id="view-home" class="view active" aria-labelledby="tab-home">
+        <!-- Nudge / Alert Banner -->
+        <div id="nudge-banner" class="nudge-banner" hidden>
+          <div class="nudge-icon" aria-hidden="true">!</div>
+          <div class="nudge-body">
+            <strong id="nudge-title">Reminder</strong>
+            <p id="nudge-text"></p>
+          </div>
+          <button id="btn-nudge-action" class="btn-chip" type="button">Action</button>
+        </div>
+
+        <!-- Hero Gauge Card -->
+        <article id="hero-card" class="card hero-card status-healthy">
+          <div class="hero-top-row">
+            <span id="status-badge" class="status-badge">
+              <span class="status-dot"></span>
+              <span id="status-label">Healthy</span>
+            </span>
+            <span id="target-label" class="muted-meta">Target: 40–50 cycles</span>
+          </div>
+
+          <div class="gauge-wrap">
+            <svg class="gauge-svg" viewBox="0 0 220 220" aria-hidden="true">
+              <defs>
+                <linearGradient id="gauge-grad-healthy" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#0ea5e9" />
+                  <stop offset="100%" stop-color="#14b8a6" />
+                </linearGradient>
+                <linearGradient id="gauge-grad-remind" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#f59e0b" />
+                  <stop offset="100%" stop-color="#eab308" />
+                </linearGradient>
+                <linearGradient id="gauge-grad-warn" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#f97316" />
+                  <stop offset="100%" stop-color="#ea580c" />
+                </linearGradient>
+                <linearGradient id="gauge-grad-overdue" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#ef4444" />
+                  <stop offset="100%" stop-color="#dc2626" />
+                </linearGradient>
+                <clipPath id="drum-clip">
+                  <circle cx="110" cy="110" r="76" />
+                </clipPath>
+              </defs>
+
+              <!-- Subtle animated drum water inside gauge -->
+              <g clip-path="url(#drum-clip)" class="drum-water-group">
+                <path class="drum-wave wave-back" d="M 20 142 Q 65 130 110 142 T 200 142 L 200 200 L 20 200 Z" />
+                <path class="drum-wave wave-front" d="M 20 148 Q 65 158 110 148 T 200 148 L 200 200 L 20 200 Z" />
+              </g>
+
+              <!-- Track Ring -->
+              <circle class="gauge-track" cx="110" cy="110" r="92" />
+              <!-- Progress Ring -->
+              <circle id="gauge-progress" class="gauge-progress" cx="110" cy="110" r="92" />
+            </svg>
+
+            <div class="gauge-center">
+              <div class="gauge-count-row">
+                <span id="cycle-count" class="gauge-count">0</span>
+                <span id="cycle-max" class="gauge-max">/ 50</span>
+              </div>
+              <span id="gauge-caption" class="gauge-caption">cycles since descale</span>
+            </div>
+          </div>
+
+          <!-- Threshold Milestone Bar -->
+          <div class="milestone-block">
+            <div class="milestone-bar">
+              <div id="milestone-fill" class="milestone-fill" style="width: 0%"></div>
+              <span id="marker-remind" class="milestone-tick" title="Remind threshold"></span>
+              <span id="marker-warn" class="milestone-tick" title="Warn threshold"></span>
+            </div>
+            <div class="milestone-labels">
+              <span>0</span>
+              <span id="lbl-remind">40 Remind</span>
+              <span id="lbl-warn">45 Warn</span>
+              <span id="lbl-overdue">50 Due</span>
+            </div>
+          </div>
+
+          <!-- Quick 3-stat strip -->
+          <div class="hero-stats">
+            <div class="mini-stat">
+              <span class="mini-stat-label">Remaining</span>
+              <strong id="stat-remaining" class="mini-stat-val">50 left</strong>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-stat-label">Last Wash</span>
+              <strong id="stat-last-wash" class="mini-stat-val">Never</strong>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-stat-label">Last Descale</span>
+              <strong id="stat-last-descale" class="mini-stat-val">Not yet</strong>
+            </div>
+          </div>
+        </article>
+
+        <!-- Primary Log Action Card -->
+        <article class="card action-card">
+          <div class="section-head">
+            <h2>Log a Wash</h2>
+            <span class="muted-meta">1 tap · saved offline</span>
+          </div>
+
+          <div id="cycle-type-chips" class="chip-row" role="radiogroup" aria-label="Wash cycle type">
+            <button type="button" class="chip active" data-type="Normal">Normal</button>
+            <button type="button" class="chip" data-type="Quick">Quick</button>
+            <button type="button" class="chip" data-type="Heavy">Heavy</button>
+            <button type="button" class="chip" data-type="Delicate">Delicate</button>
+            <button type="button" class="chip" data-type="Hot">Hot</button>
+            <button type="button" class="chip" data-type="Eco">Eco</button>
+          </div>
+
+          <button id="btn-log-wash" class="btn-primary-log" type="button">
+            <span class="plus-badge" aria-hidden="true">+1</span>
+            <span class="btn-log-text">
+              <strong>Log Wash Cycle</strong>
+              <small id="log-subtext">Counts as Normal wash</small>
+            </span>
+          </button>
+
+          <div class="secondary-actions">
+            <button id="btn-undo-wash" class="btn-secondary" type="button" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 7v6h6"></path>
+                <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"></path>
+              </svg>
+              Undo Last
+            </button>
+            <button id="btn-open-descale" class="btn-secondary btn-descale-cta" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3l1.9 4.2L18 9l-4.1 1.8L12 15l-1.9-4.2L6 9l4.1-1.8z"></path>
+                <path d="M5 19h14"></path>
+              </svg>
+              Mark Descaled
+            </button>
+          </div>
+        </article>
+
+        <!-- Wash Timer Card -->
+        <article class="card timer-card">
+          <div class="section-head">
+            <div>
+              <h2>Wash Timer</h2>
+              <p class="muted-meta">Track different cycle durations</p>
+            </div>
+            <label class="switch-label" for="toggle-auto-timer">
+              <span>Auto-start</span>
+              <input id="toggle-auto-timer" type="checkbox" class="switch-input" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+
+          <!-- Active Timer View -->
+          <div id="timer-active-panel" class="timer-active-panel" hidden>
+            <div class="timer-display-row">
+              <div>
+                <div id="timer-countdown" class="timer-countdown">00:00</div>
+                <div id="timer-meta" class="timer-meta">Ends at --:--</div>
+              </div>
+              <span id="timer-badge" class="pill pill-accent">Running</span>
+            </div>
+            <div class="timer-progress-track">
+              <div id="timer-progress-fill" class="timer-progress-fill" style="width: 0%"></div>
+            </div>
+            <div class="timer-controls">
+              <button id="btn-timer-pause" class="btn-secondary" type="button">Pause</button>
+              <button id="btn-timer-plus5" class="btn-secondary" type="button">+5 min</button>
+              <button id="btn-timer-stop" class="btn-danger-ghost" type="button">Stop</button>
+            </div>
+          </div>
+
+          <!-- Preset & Custom Timer Picker -->
+          <div id="timer-picker-panel" class="timer-picker-panel">
+            <div id="timer-presets" class="timer-presets"></div>
+
+            <div id="custom-timer-box" class="custom-timer-box" hidden>
+              <div class="custom-timer-inputs">
+                <div class="field-group">
+                  <label for="custom-hours">Hours</label>
+                  <input id="custom-hours" type="number" min="0" max="12" value="0" inputmode="numeric" />
+                </div>
+                <div class="field-group">
+                  <label for="custom-minutes">Minutes</label>
+                  <input id="custom-minutes" type="number" min="1" max="720" value="55" inputmode="numeric" />
+                </div>
+                <div class="field-group field-grow">
+                  <label for="custom-label">Label (optional)</label>
+                  <input id="custom-label" type="text" maxlength="20" placeholder="e.g. Bedding" />
+                </div>
+              </div>
+              <div class="custom-timer-actions">
+                <button id="btn-start-custom-timer" class="btn-accent" type="button">Start Custom Timer</button>
+                <button id="btn-save-custom-preset" class="btn-secondary" type="button">Save Preset</button>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ==================== VIEW: HISTORY ==================== -->
+      <section id="view-history" class="view" aria-labelledby="tab-history" hidden>
+        <div class="bento-grid">
+          <div class="card stat-card">
+            <span class="stat-label">Total Washes</span>
+            <strong id="kpi-total-washes" class="stat-value">0</strong>
+          </div>
+          <div class="card stat-card">
+            <span class="stat-label">Descales Done</span>
+            <strong id="kpi-total-descales" class="stat-value">0</strong>
+          </div>
+          <div class="card stat-card">
+            <span class="stat-label">Avg / Descale</span>
+            <strong id="kpi-avg-cycles" class="stat-value">—</strong>
+          </div>
+          <div class="card stat-card">
+            <span class="stat-label">Days Since Wash</span>
+            <strong id="kpi-days-since" class="stat-value">—</strong>
+          </div>
+        </div>
+
+        <article class="card">
+          <div class="section-head">
+            <div>
+              <h2>Descale History</h2>
+              <p class="muted-meta">Past cleaning resets</p>
+            </div>
+            <button id="btn-history-descale" class="btn-chip" type="button">+ Record Descale</button>
+          </div>
+          <div id="descale-history-list" class="timeline-list"></div>
+        </article>
+
+        <article class="card">
+          <div class="section-head">
+            <div>
+              <h2>Recent Wash Cycles</h2>
+              <p class="muted-meta">Current period logs</p>
+            </div>
+            <span id="wash-history-count" class="pill pill-subtle">0 cycles</span>
+          </div>
+          <div id="wash-history-list" class="timeline-list"></div>
+        </article>
+      </section>
+
+      <!-- ==================== VIEW: SHORTCUTS ==================== -->
+      <section id="view-shortcuts" class="view" aria-labelledby="tab-shortcuts" hidden>
+        <article class="card highlight-card">
+          <div class="section-head">
+            <h2>1-Tap iPhone Shortcuts</h2>
+            <span class="pill pill-accent">iPhone 16 Pro Max</span>
+          </div>
+          <p class="body-copy">
+            Since you don't use NFC cards, you can map an <strong>Apple Shortcut</strong> to your
+            <strong>Action Button</strong>, <strong>Home Screen</strong>, <strong>Lock Screen</strong>, or
+            <strong>Back Tap</strong> to log a wash in 1 tap.
+          </p>
+
+          <div class="info-callout">
+            <strong>Important iOS Tip (Read Once):</strong>
+            <p>
+              iPhone separates storage between <em>Safari</em> and a <em>Home Screen Web App</em>. Pick one consistent way to log:
+              either always open via the <strong>Apple Shortcut</strong> (Safari), or always tap the <strong>Home Screen App icon</strong>.
+            </p>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="section-head">
+            <h2>Shortcut URL Builder</h2>
+            <span class="muted-meta">Auto-logs when opened</span>
+          </div>
+
+          <div class="form-grid">
+            <div class="field-group">
+              <label for="sc-type">Wash Type</label>
+              <select id="sc-type">
+                <option value="Normal">Normal</option>
+                <option value="Quick">Quick</option>
+                <option value="Heavy">Heavy</option>
+                <option value="Delicate">Delicate</option>
+                <option value="Hot">Hot</option>
+                <option value="Eco">Eco</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label for="sc-timer">Also Start In-App Timer (min)</label>
+              <input id="sc-timer" type="number" min="0" max="720" value="0" placeholder="0 = none" inputmode="numeric" />
+            </div>
+          </div>
+
+          <div class="url-preview-box">
+            <code id="shortcut-url-output">https://ayushacharya007.github.io/cycle_counter/?action=log</code>
+          </div>
+
+          <div class="secondary-actions">
+            <button id="btn-copy-shortcut-url" class="btn-accent" type="button">Copy Shortcut URL</button>
+            <button id="btn-test-shortcut-url" class="btn-secondary" type="button">Test Action</button>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>How to Build the Shortcut (1 Minute)</h2>
+          <ol class="steps-list">
+            <li>Open the <strong>Shortcuts</strong> app on your iPhone and tap <strong>+</strong>.</li>
+            <li>Add Action 1: Search <strong>Open URLs</strong> → paste the copied URL above.</li>
+            <li><em>(Optional for Lock Screen Timer)</em> Add Action 2: Search <strong>Start Timer</strong> → set it to <strong>Ask Each Time</strong> or your favorite minutes. That uses iPhone's native Clock alarm, which rings even when your phone is locked!</li>
+            <li>Name it <strong>Log Wash</strong>.</li>
+            <li>Go to <strong>iPhone Settings → Action Button → Shortcut → Log Wash</strong> (or tap <em>Share → Add to Home Screen</em> inside Shortcuts).</li>
+          </ol>
+        </article>
+
+        <article class="card">
+          <h2>Add App to iPhone Home Screen</h2>
+          <ol class="steps-list">
+            <li>Open this site in <strong>Safari</strong> on your iPhone 16 Pro Max.</li>
+            <li>Tap the <strong>Share</strong> icon (square with upward arrow).</li>
+            <li>Scroll down and tap <strong>Add to Home Screen</strong> → <strong>Add</strong>.</li>
+            <li>It launches full-screen offline with your custom app icon.</li>
+          </ol>
+        </article>
+      </section>
+
+      <!-- ==================== VIEW: SETTINGS ==================== -->
+      <section id="view-settings" class="view" aria-labelledby="tab-settings" hidden>
+        <article class="card">
+          <h2>Machine &amp; Thresholds</h2>
+          <div class="form-stack">
+            <div class="field-group">
+              <label for="set-machine-name">Washer Name</label>
+              <input id="set-machine-name" type="text" maxlength="32" placeholder="My Washer" />
+            </div>
+
+            <div class="form-grid three-col">
+              <div class="field-group">
+                <label for="set-remind">Remind At</label>
+                <input id="set-remind" type="number" min="1" max="500" inputmode="numeric" />
+              </div>
+              <div class="field-group">
+                <label for="set-warn">Warn At</label>
+                <input id="set-warn" type="number" min="1" max="500" inputmode="numeric" />
+              </div>
+              <div class="field-group">
+                <label for="set-overdue">Overdue At</label>
+                <input id="set-overdue" type="number" min="1" max="500" inputmode="numeric" />
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="set-nudge-days">Inactivity Nudge (days without logging, 0 = off)</label>
+              <input id="set-nudge-days" type="number" min="0" max="90" inputmode="numeric" />
+            </div>
+
+            <button id="btn-save-settings" class="btn-accent" type="button">Save Preferences</button>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>Appearance &amp; Sound</h2>
+          <div class="form-stack">
+            <div class="field-group">
+              <label for="set-theme">Color Theme</label>
+              <select id="set-theme">
+                <option value="system">Auto (Match iPhone)</option>
+                <option value="light">Light Mode</option>
+                <option value="dark">Dark Mode</option>
+              </select>
+            </div>
+            <label class="switch-row" for="set-sound">
+              <span>Play chime when timer completes</span>
+              <input id="set-sound" type="checkbox" class="switch-input" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="section-head">
+            <h2>Saved Timer Presets</h2>
+            <span class="muted-meta">Tap × to remove</span>
+          </div>
+          <div id="settings-presets-list" class="preset-manage-list"></div>
+        </article>
+
+        <article class="card">
+          <h2>Starting Count &amp; Backup</h2>
+          <p class="muted-meta">Everything stays 100% on your device. Export occasionally for safekeeping.</p>
+          <div class="form-stack">
+            <div class="inline-adjust">
+              <div class="field-group field-grow">
+                <label for="set-manual-count">Adjust Current Cycle Count</label>
+                <input id="set-manual-count" type="number" min="0" max="999" inputmode="numeric" />
+              </div>
+              <button id="btn-apply-manual-count" class="btn-secondary" type="button">Set Count</button>
+            </div>
+
+            <div class="secondary-actions">
+              <button id="btn-export-data" class="btn-secondary" type="button">Export JSON Backup</button>
+              <label class="btn-secondary file-btn" for="input-import-data">Import JSON</label>
+              <input id="input-import-data" type="file" accept="application/json,.json" hidden />
+            </div>
+
+            <button id="btn-clear-all" class="btn-danger-ghost" type="button">Reset All App Data</button>
+          </div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bottom-nav" aria-label="Primary navigation">
+      <button id="tab-home" class="nav-item active" type="button" data-view="home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M12 7v5l3 2"></path>
+        </svg>
+        <span>Washer</span>
+      </button>
+      <button id="tab-history" class="nav-item" type="button" data-view="history">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+          <path d="M3 3v5h5"></path>
+          <path d="M12 7v5l4 2"></path>
+        </svg>
+        <span>History</span>
+      </button>
+      <button id="tab-shortcuts" class="nav-item" type="button" data-view="shortcuts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+        </svg>
+        <span>Shortcuts</span>
+      </button>
+      <button id="tab-settings" class="nav-item" type="button" data-view="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Descale Confirmation Modal -->
+  <div id="modal-descale" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-descale-title" hidden>
+    <div class="modal-sheet">
+      <h2 id="modal-descale-title">Record Descale &amp; Reset?</h2>
+      <p id="modal-descale-desc" class="body-copy">
+        This will save your current cycle run into Descale History and reset the counter back to <strong>0</strong>.
+      </p>
+      <div class="field-group">
+        <label for="descale-note-input">Note (optional)</label>
+        <input id="descale-note-input" type="text" maxlength="60" placeholder="e.g. Drum clean + descaler powder" />
+      </div>
+      <div class="modal-actions">
+        <button id="btn-cancel-descale" class="btn-secondary" type="button">Cancel</button>
+        <button id="btn-confirm-descale" class="btn-accent" type="button">Reset to 0</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reset All Data Modal -->
+  <div id="modal-clear" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-clear-title" hidden>
+    <div class="modal-sheet">
+      <h2 id="modal-clear-title">Erase All App Data?</h2>
+      <p class="body-copy">
+        This permanently deletes your cycle count, wash history, descale history, and custom presets on this device.
+      </p>
+      <div class="modal-actions">
+        <button id="btn-cancel-clear" class="btn-secondary" type="button">Cancel</button>
+        <button id="btn-confirm-clear" class="btn-danger" type="button">Erase Everything</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

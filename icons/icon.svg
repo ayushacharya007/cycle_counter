@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0ea5e9"/>
+      <stop offset="55%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#0f766e"/>
+    </linearGradient>
+    <linearGradient id="drum" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#e0f2fe" stop-opacity="0.92"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <!-- Outer washer body -->
+  <rect x="116" y="88" width="280" height="336" rx="44" fill="url(#drum)"/>
+  <!-- Top control panel line & dots -->
+  <line x1="116" y1="158" x2="396" y2="158" stroke="#bae6fd" stroke-width="6"/>
+  <circle cx="164" cy="124" r="13" fill="#0284c7"/>
+  <rect x="292" y="114" width="66" height="20" rx="10" fill="#7dd3fc"/>
+  <!-- Drum outer ring -->
+  <circle cx="256" cy="282" r="96" fill="#0284c7" opacity="0.16"/>
+  <circle cx="256" cy="282" r="82" fill="#f0f9ff" stroke="#0284c7" stroke-width="14"/>
+  <!-- Water wave inside drum -->
+  <path d="M184 288 Q220 264 256 288 T328 288 A72 72 0 0 1 184 288 Z" fill="url(#water)"/>
+  <!-- Sparkle / cycle badge -->
+  <circle cx="388" cy="108" r="40" fill="#10b981" stroke="#ffffff" stroke-width="8"/>
+  <path d="M388 88 L393 103 L408 108 L393 113 L388 128 L383 113 L368 108 L383 103 Z" fill="#ffffff"/>
+</svg>
