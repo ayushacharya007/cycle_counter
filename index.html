@@ -287,6 +287,33 @@
             </div>
           </div>
         </article>
+
+        <!-- Active geyser timer status; the wash timer picker remains Washer-only. -->
+        <article id="geyser-timer-card" class="card timer-card" hidden>
+          <div class="section-head">
+            <div>
+              <h2>Geyser Turn-Off Timer</h2>
+              <p class="muted-meta">Switch off the geyser when the timer ends</p>
+            </div>
+          </div>
+          <div class="timer-active-panel">
+            <div class="timer-display-row">
+              <div>
+                <div id="geyser-timer-countdown" class="timer-countdown" role="timer">00:00</div>
+                <div id="geyser-timer-meta" class="timer-meta">Ends at --:--</div>
+              </div>
+              <span id="geyser-timer-badge" class="pill pill-accent">Heating</span>
+            </div>
+            <div class="timer-progress-track">
+              <div id="geyser-timer-progress-fill" class="timer-progress-fill" style="width: 0%"></div>
+            </div>
+            <div class="timer-controls">
+              <button id="btn-geyser-timer-pause" class="btn-secondary" type="button">Pause</button>
+              <button id="btn-geyser-timer-plus5" class="btn-secondary" type="button">+5 min</button>
+              <button id="btn-geyser-timer-stop" class="btn-danger-ghost" type="button">Stop</button>
+            </div>
+          </div>
+        </article>
       </section>
 
       <!-- ==================== VIEW: CARE LOG & INSIGHTS ==================== -->
@@ -686,6 +713,30 @@
         <span>Settings</span>
       </button>
     </nav>
+  </div>
+
+  <!-- Geyser session timer prompt -->
+  <div id="modal-geyser-timer" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-geyser-timer-title" hidden>
+    <div class="modal-sheet">
+      <h2 id="modal-geyser-timer-title">Log Heating Session</h2>
+      <p class="body-copy">Choose how long the geyser should heat. This logs one session and starts a reminder timer.</p>
+      <div class="field-group">
+        <label for="geyser-timer-minutes">Timer duration (minutes)</label>
+        <input id="geyser-timer-minutes" type="number" min="1" max="720" step="1" required inputmode="numeric" placeholder="e.g. 15" />
+      </div>
+      <div id="geyser-native-alarm-option" hidden>
+        <label class="switch-row" for="geyser-native-alarm">
+          <span>Also start the iPhone Clock timer</span>
+          <input id="geyser-native-alarm" type="checkbox" class="switch-input" checked />
+          <span class="switch-track" aria-hidden="true"></span>
+        </label>
+        <p class="muted-meta">Requires the one-time “CycleCare Geyser Alarm” Shortcut setup.</p>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-cancel-geyser-timer" class="btn-secondary" type="button">Cancel</button>
+        <button id="btn-confirm-geyser-timer" class="btn-accent" type="button">Log &amp; Start Timer</button>
+      </div>
+    </div>
   </div>
 
   <!-- Descale Confirmation Modal -->

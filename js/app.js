@@ -33,6 +33,7 @@ import {
   getCategoryMeta
 } from "./care.js";
 import {
+  buildAppleTimerShortcutUrl,
   extendTimerState,
   formatDurationClock,
   formatPresetMinutes,
@@ -79,6 +80,13 @@ function activeApp() {
 
 function activeConfig() {
   return getApplianceConfig(state.activeAppliance);
+}
+
+function isAppleMobileDevice() {
+  return (
+    /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)
+  );
 }
 
 function formatRelativeDate(timestamp, now = Date.now()) {
@@ -286,10 +294,13 @@ function renderHeroAndStatus() {
   $("btn-undo-wash").disabled = app.currentCount <= 0 && app.washHistory.length === 0;
   $("btn-open-descale").classList.toggle("is-ready", app.currentCount >= thresholds.remind);
   const sessionLabel =
-    app.selectedType || (cfg.kind === "geyser" ? "heating session" : cfg.unitSingular);
-  $("log-subtext").textContent = app.autoStartTimer
-    ? `Logs ${sessionLabel} + starts ${formatPresetMinutes(app.selectedPresetMinutes)} timer`
-    : `Counts as ${sessionLabel}`;
+    app.selectedType || (cfg.kind === "geyser" ? "heating session" : "Normal");
+  $("log-subtext").textContent =
+    cfg.kind === "geyser"
+      ? "Choose a timer duration when logging"
+      : app.autoStartTimer
+        ? `Logs ${sessionLabel} + starts ${formatPresetMinutes(app.selectedPresetMinutes)} timer`
+        : `Counts as ${sessionLabel} ${cfg.unitSingular}`;
 
   renderSessionTypeChips(app, cfg);
 }
@@ -324,8 +335,13 @@ function renderTimerPanel() {
   const app = activeApp();
   const cfg = activeConfig();
   const timerCard = $("timer-card");
-  timerCard.hidden = cfg.kind !== "washer";
-  if (timerCard.hidden) return;
+  if (cfg.kind === "geyser") {
+    timerCard.hidden = true;
+    renderGeyserTimerPanel();
+    return;
+  }
+  $("geyser-timer-card").hidden = true;
+  timerCard.hidden = false;
 
   $("timer-title").textContent = cfg.timerTitle;
   $("timer-subtitle").textContent = cfg.timerSubtitle;
@@ -387,6 +403,44 @@ function renderTimerPanel() {
     $("btn-timer-pause").hidden = true;
     $("btn-timer-plus5").hidden = true;
     $("btn-timer-stop").textContent = "Dismiss";
+  }
+}
+
+function renderGeyserTimerPanel() {
+  const timer = state.appliances.geyser.timer;
+  const snap = getTimerSnapshot(timer);
+  const card = $("geyser-timer-card");
+  card.hidden = snap.status === "idle";
+  $("hero-card").classList.toggle("is-washing", snap.status === "running");
+  if (card.hidden) return;
+
+  $("geyser-timer-countdown").textContent = formatDurationClock(snap.remainingSec);
+  $("geyser-timer-progress-fill").style.width = `${snap.progressPct.toFixed(1)}%`;
+
+  if (snap.status === "running") {
+    const endStr = new Date(snap.endAt).toLocaleTimeString([], {
+      hour: "numeric",
+      minute: "2-digit"
+    });
+    $("geyser-timer-meta").textContent = `${snap.label} · Switch off at ${endStr}`;
+    $("geyser-timer-badge").textContent = "Heating";
+    $("btn-geyser-timer-pause").textContent = "Pause";
+    $("btn-geyser-timer-pause").hidden = false;
+    $("btn-geyser-timer-plus5").hidden = false;
+    $("btn-geyser-timer-stop").textContent = "Stop";
+  } else if (snap.status === "paused") {
+    $("geyser-timer-meta").textContent = `${snap.label} · Paused`;
+    $("geyser-timer-badge").textContent = "Paused";
+    $("btn-geyser-timer-pause").textContent = "Resume";
+    $("btn-geyser-timer-pause").hidden = false;
+    $("btn-geyser-timer-plus5").hidden = false;
+    $("btn-geyser-timer-stop").textContent = "Stop";
+  } else if (snap.status === "completed") {
+    $("geyser-timer-meta").textContent = `${snap.label} · Switch off geyser!`;
+    $("geyser-timer-badge").textContent = "Done!";
+    $("btn-geyser-timer-pause").hidden = true;
+    $("btn-geyser-timer-plus5").hidden = true;
+    $("btn-geyser-timer-stop").textContent = "Dismiss";
   }
 }
 
@@ -877,7 +931,8 @@ function renderHistoryView() {
 
       const title = document.createElement("div");
       title.className = "timeline-title";
-      title.textContent = `${entry.type} ${cfg.runVerb}`;
+      title.textContent =
+        cfg.kind === "geyser" ? "Heating Session" : `${entry.type} ${cfg.runVerb}`;
 
       if (typeof entry.durationMinutes === "number") {
         const durBadge = document.createElement("span");
@@ -1037,11 +1092,11 @@ function handleLogWash({
   let working = switchAppliance(state, applianceId);
   const appBefore = getActiveAppliance(working, applianceId);
   const cfg = getApplianceConfig(applianceId);
-  const chosenType = type || appBefore.selectedType;
+  const chosenType = type || appBefore.selectedType || cfg.defaultType;
   const activeTimerMins =
     timerMinutes && timerMinutes > 0
       ? timerMinutes
-      : appBefore.autoStartTimer
+      : cfg.kind === "washer" && appBefore.autoStartTimer
         ? appBefore.selectedPresetMinutes || cfg.defaultPresetMinutes
         : null;
 
@@ -1101,6 +1156,8 @@ function handleIncomingUrlActions() {
 }
 
 function bindEvents() {
+  $("geyser-native-alarm-option").hidden = !isAppleMobileDevice();
+
   // Appliance switcher
   ["washer", "geyser"].forEach((id) => {
     $(`switch-${id}`).addEventListener("click", () => {
@@ -1128,9 +1185,42 @@ function bindEvents() {
     showToast(labels[nextTheme]);
   });
 
-  // Primary Log button
-  $("btn-log-wash").addEventListener("click", () => {
+  const openGeyserTimerPrompt = () => {
+    const input = $("geyser-timer-minutes");
+    input.value = "";
+    $("geyser-native-alarm").checked = true;
+    $("modal-geyser-timer").hidden = false;
+    input.focus();
+  };
+
+  const logCurrentAppliance = () => {
+    if (state.activeAppliance === "geyser") {
+      openGeyserTimerPrompt();
+      return;
+    }
     handleLogWash({ applianceId: state.activeAppliance, type: activeApp().selectedType });
+  };
+
+  // Primary Log button
+  $("btn-log-wash").addEventListener("click", logCurrentAppliance);
+  $("btn-cancel-geyser-timer").addEventListener("click", () => {
+    $("modal-geyser-timer").hidden = true;
+  });
+  $("btn-confirm-geyser-timer").addEventListener("click", () => {
+    const input = $("geyser-timer-minutes");
+    if (!input.reportValidity()) return;
+
+    const minutes = Number(input.value);
+    const startAppleTimer = $("geyser-native-alarm").checked;
+    $("modal-geyser-timer").hidden = true;
+    handleLogWash({
+      applianceId: "geyser",
+      type: state.appliances.geyser.selectedType,
+      timerMinutes: minutes
+    });
+    if (startAppleTimer && isAppleMobileDevice()) {
+      window.location.href = buildAppleTimerShortcutUrl(minutes);
+    }
   });
 
   // Undo last
@@ -1155,7 +1245,7 @@ function bindEvents() {
 
   $("btn-nudge-action").addEventListener("click", (e) => {
     if (e.currentTarget.dataset.nudgeMode === "log") {
-      handleLogWash({ applianceId: state.activeAppliance, type: activeApp().selectedType });
+      logCurrentAppliance();
     } else {
       openDescaleModal();
     }
@@ -1267,6 +1357,60 @@ function bindEvents() {
   $("btn-timer-stop").addEventListener("click", () => {
     persist(
       updateAppliance(state, state.activeAppliance, (cur) => ({
+        ...cur,
+        timer: stopTimerState()
+      }))
+    );
+    if (!hasAnyRunningTimer() && timerIntervalId !== null) {
+      clearInterval(timerIntervalId);
+      timerIntervalId = null;
+    }
+    renderApplianceSwitcher();
+    renderTimerPanel();
+    renderHeroAndStatus();
+  });
+
+  $("btn-geyser-timer-pause").addEventListener("click", () => {
+    const timer = state.appliances.geyser.timer;
+    const snap = getTimerSnapshot(timer);
+    if (snap.status === "running") {
+      persist(
+        updateAppliance(state, "geyser", (cur) => ({
+          ...cur,
+          timer: pauseTimerState(cur.timer)
+        }))
+      );
+      if (!hasAnyRunningTimer() && timerIntervalId !== null) {
+        clearInterval(timerIntervalId);
+        timerIntervalId = null;
+      }
+    } else if (snap.status === "paused") {
+      persist(
+        updateAppliance(state, "geyser", (cur) => ({
+          ...cur,
+          timer: resumeTimerState(cur.timer)
+        }))
+      );
+      startTimerLoop();
+    }
+    renderApplianceSwitcher();
+    renderTimerPanel();
+    renderHeroAndStatus();
+  });
+
+  $("btn-geyser-timer-plus5").addEventListener("click", () => {
+    persist(
+      updateAppliance(state, "geyser", (cur) => ({
+        ...cur,
+        timer: extendTimerState(cur.timer, 5)
+      }))
+    );
+    renderTimerPanel();
+  });
+
+  $("btn-geyser-timer-stop").addEventListener("click", () => {
+    persist(
+      updateAppliance(state, "geyser", (cur) => ({
         ...cur,
         timer: stopTimerState()
       }))

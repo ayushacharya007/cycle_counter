@@ -47,6 +47,18 @@ Live target URL (after enabling GitHub Pages):
 3. *(Optional)* Add **Start Timer** (iPhone's native Clock timer) so an alarm rings even when your phone is locked.
 4. Name it **Log Wash**, then assign it in **Settings → Action Button → Shortcut**.
 
+### Geyser timer: ring even when CycleCare is closed
+
+The Geyser timer prompt can start the iPhone's native Clock timer through an Apple Shortcut. This requires a one-time Shortcut setup; the in-app countdown continues to work independently.
+
+1. In **Shortcuts**, create a shortcut named exactly **CycleCare Geyser Alarm**.
+2. Add **Get Numbers from Input**.
+3. Add **Start Timer**, using the number from the previous action as the duration in minutes.
+4. Save the shortcut. When prompted from CycleCare, allow iOS to open it.
+5. In CycleCare's Geyser tab, leave **Also start the iPhone Clock timer** enabled when logging a session. The duration you enter is passed to the Shortcut.
+
+CycleCare opens the shortcut using Apple's `shortcuts://run-shortcut` URL scheme. See [Apple's guide to running a shortcut from a URL](https://support.apple.com/guide/shortcuts/apd624386f42/ios).
+
 ---
 
 ## Local Verification

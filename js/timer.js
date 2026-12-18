@@ -148,6 +148,14 @@ export function formatPresetMinutes(minutes) {
   return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
 }
 
+export function buildAppleTimerShortcutUrl(minutes) {
+  const params = new URLSearchParams();
+  params.set("name", "CycleCare Geyser Alarm");
+  params.set("input", "text");
+  params.set("text", String(minutes));
+  return `shortcuts://run-shortcut?${params.toString()}`;
+}
+
 export function playCompletionChime() {
   try {
     const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;

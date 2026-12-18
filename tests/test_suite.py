@@ -168,6 +168,29 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
         s = undoLastWash(s, "washer");
         assert(s.appliances.washer.currentCount === 45, "undo works on manual count too");
 
+        // Geyser sessions have no type picker but still log and accept a chosen timer duration.
+        var gs = createDefaultState();
+        gs = logWashCycle(gs, {
+          applianceId: "geyser",
+          timestamp: 2500000,
+          durationMinutes: 32
+        });
+        assert(gs.appliances.geyser.currentCount === 1, "geyser session increments count");
+        assert(gs.appliances.geyser.washHistory[0].type === "Heating", "geyser session has a label");
+        assert(gs.appliances.geyser.washHistory[0].durationMinutes === 32, "geyser duration is saved");
+        assert(gs.appliances.geyser.autoStartTimer === false, "geyser timer is not fixed auto-start");
+        var oldGeyser = normalizeState({
+          version: 2,
+          appliances: {
+            geyser: {
+              selectedType: null,
+              washHistory: [{ timestamp: 2600000, type: null }]
+            }
+          }
+        });
+        assert(oldGeyser.appliances.geyser.selectedType === "Heating", "legacy geyser type is normalized");
+        assert(oldGeyser.appliances.geyser.washHistory[0].type === "Heating", "legacy geyser history is normalized");
+
         // 3. Descale recording & reset
         s = recordDescale(s, { note: "Affresh", timestamp: 3000000, applianceId: "washer" });
         assert(s.appliances.washer.currentCount === 0, "descale resets count to 0");
@@ -219,6 +242,10 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
 
         assert(formatDurationClock(3665) === "1:01:05", "clock format H:MM:SS");
         assert(formatPresetMinutes(90) === "1h 30m", "preset format 1h 30m");
+        var appleTimerUrl = new URL(buildAppleTimerShortcutUrl(28));
+        assert(appleTimerUrl.searchParams.get("name") === "CycleCare Geyser Alarm", "native timer shortcut name");
+        assert(appleTimerUrl.searchParams.get("input") === "text", "native timer receives text input");
+        assert(appleTimerUrl.searchParams.get("text") === "28", "native timer receives chosen minutes");
 
         // 8. Smart Care Log analyzer, CRUD, and Insights
         var a1 = analyzeCareNote("Replaced inlet valve paid $35");
