@@ -20,29 +20,46 @@ export const CURRENCIES = {
   AUD: { code: "AUD", symbol: "A$", label: "AUD (A$)" }
 };
 
-export const ROUTINE_CHECKS = [
-  {
-    id: "filter_clean",
-    title: "Drain Pump Filter Clean",
-    intervalDays: 60,
-    noteTemplate: "Cleaned drain pump coin trap & filter",
-    keywords: ["filter", "coin trap", "drain trap", "lint trap", "pump filter"]
-  },
-  {
-    id: "gasket_wipe",
-    title: "Door Gasket & Drawer Wipe",
-    intervalDays: 30,
-    noteTemplate: "Wiped rubber door gasket & detergent drawer",
-    keywords: ["gasket", "rubber", "seal", "drawer", "dispenser", "mold"]
-  },
-  {
-    id: "hose_check",
-    title: "Inlet Hose & Mesh Check",
-    intervalDays: 180,
-    noteTemplate: "Inspected water inlet hoses & mesh screen",
-    keywords: ["inlet", "hose", "mesh", "pipe", "supply line"]
-  }
-];
+export const ROUTINE_CHECKS_BY_KIND = {
+  washer: [
+    {
+      id: "filter_clean",
+      title: "Drain Pump Filter Clean",
+      intervalDays: 60,
+      noteTemplate: "Cleaned drain pump coin trap & filter",
+      keywords: ["filter", "coin trap", "drain trap", "lint trap", "pump filter"]
+    },
+    {
+      id: "gasket_wipe",
+      title: "Door Gasket & Drawer Wipe",
+      intervalDays: 30,
+      noteTemplate: "Wiped rubber door gasket & detergent drawer",
+      keywords: ["gasket", "rubber", "seal", "drawer", "dispenser", "mold"]
+    },
+    {
+      id: "hose_check",
+      title: "Inlet Hose & Mesh Check",
+      intervalDays: 180,
+      noteTemplate: "Inspected water inlet hoses & mesh screen",
+      keywords: ["inlet", "hose", "mesh", "pipe", "supply line"]
+    }
+  ],
+  geyser: [
+    {
+      id: "anode_check",
+      title: "Magnesium Anode Rod Check",
+      intervalDays: 365,
+      noteTemplate: "Inspected magnesium anode rod for corrosion",
+      keywords: ["anode", "magnesium", "rod", "corrosion"]
+    }
+  ]
+};
+
+export const ROUTINE_CHECKS = ROUTINE_CHECKS_BY_KIND.washer;
+
+export function getRoutineChecks(kind = "washer") {
+  return ROUTINE_CHECKS_BY_KIND[kind] || ROUTINE_CHECKS_BY_KIND.washer;
+}
 
 const CATEGORY_RULES = [
   {
@@ -54,18 +71,25 @@ const CATEGORY_RULES = [
       "new part",
       "spare",
       "valve",
+      "prv",
       "pump",
       "belt",
       "bearing",
       "gasket",
       "seal",
       "hose",
+      "pipe",
       "motor",
       "pcb",
       "board",
       "heater",
       "element",
+      "coil",
+      "anode",
+      "rod",
       "thermostat",
+      "cutout",
+      "flange",
       "shock",
       "damper",
       "drum spider",
@@ -139,7 +163,12 @@ const CATEGORY_RULES = [
       "drawer",
       "sanitize",
       "mold",
-      "rinse"
+      "rinse",
+      "flush",
+      "flushed",
+      "sediment",
+      "tank clean",
+      "scale"
     ]
   }
 ];
@@ -239,10 +268,17 @@ export function analyzeCareNote(noteText) {
 /**
  * Generates structured spend breakdowns, plain-English insights, and routine health checklist.
  */
-export function buildCareInsights(state, now = Date.now()) {
-  const logs = Array.isArray(state?.careLogs) ? state.careLogs : [];
-  const currency = state?.settings?.currency || "USD";
-  const totalWashes = Math.max(0, Number(state?.totalLifetimeWashes) || 0);
+export function buildCareInsights(target, nowOrOpts = Date.now()) {
+  const opts = typeof nowOrOpts === "number" ? { now: nowOrOpts } : nowOrOpts || {};
+  const now = typeof opts.now === "number" ? opts.now : Date.now();
+  const kind = opts.kind || target?.kind || "washer";
+  const currency = opts.currency || target?.settings?.currency || "USD";
+  const logs = Array.isArray(target?.careLogs) ? target.careLogs : [];
+  const totalRuns = Math.max(
+    0,
+    Number(target?.totalLifetimeCycles ?? target?.totalLifetimeWashes) || 0
+  );
+  const unitLabel = kind === "geyser" ? "session" : "wash";
 
   let totalSpent = 0;
   let paidCount = 0;
@@ -293,10 +329,11 @@ export function buildCareInsights(state, now = Date.now()) {
     .sort((a, b) => b.totalSpent - a.totalSpent || b.count - a.count);
 
   const topSpendCategory = byCategory.find((b) => b.totalSpent > 0) || null;
-  const costPerWash = totalWashes > 0 && totalSpent > 0 ? totalSpent / totalWashes : null;
+  const costPerWash = totalRuns > 0 && totalSpent > 0 ? totalSpent / totalRuns : null;
 
   // Routine health checklist evaluation
-  const routineStatus = ROUTINE_CHECKS.map((check) => {
+  const checks = getRoutineChecks(kind);
+  const routineStatus = checks.map((check) => {
     const matching = logs.find((entry) => {
       const hay = `${entry.title || ""} ${entry.note || ""}`.toLowerCase();
       return check.keywords.some((kw) => hay.includes(kw));
@@ -316,7 +353,9 @@ export function buildCareInsights(state, now = Date.now()) {
   const summaryLines = [];
   if (logs.length === 0) {
     summaryLines.push(
-      "No maintenance notes yet. Add a note like \"Deep cleaned drum free\" or \"Replaced inlet hose $28\" to unlock spending insights."
+      kind === "geyser"
+        ? "No geyser care notes yet. Try \"Flushed tank sediment free\" or \"Replaced heating element $25\" to unlock insights."
+        : "No maintenance notes yet. Add a note like \"Deep cleaned drum free\" or \"Replaced inlet hose $28\" to unlock spending insights."
     );
   } else {
     summaryLines.push(
@@ -327,11 +366,11 @@ export function buildCareInsights(state, now = Date.now()) {
         `Top expense: ${topSpendCategory.label} at ${formatMoney(topSpendCategory.totalSpent, currency)} (${topSpendCategory.sharePct}% of total spend across ${topSpendCategory.count} item${topSpendCategory.count === 1 ? "" : "s"}).`
       );
     } else {
-      summaryLines.push("All logged maintenance so far has been $0 (free or under warranty).");
+      summaryLines.push(`All logged maintenance so far has been ${formatMoney(0, currency)} (free or under warranty).`);
     }
     if (costPerWash !== null) {
       summaryLines.push(
-        `Maintenance averages ${formatMoney(costPerWash, currency)} per wash across ${totalWashes} lifetime cycles.`
+        `Maintenance averages ${formatMoney(costPerWash, currency)} per ${unitLabel} across ${totalRuns} lifetime ${unitLabel}s.`
       );
     }
     if (last90DaysSpent > 0) {

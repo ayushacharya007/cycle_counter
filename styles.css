@@ -202,6 +202,118 @@ html[data-theme="dark"] .status-bar-shield {
   place-items: center;
   flex-shrink: 0;
   box-shadow: 0 8px 18px -6px rgba(2, 132, 199, 0.5);
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+}
+
+html[data-appliance="geyser"] .brand-badge {
+  background: linear-gradient(135deg, #f97316, #dc2626);
+  box-shadow: 0 8px 18px -6px rgba(234, 88, 12, 0.48);
+}
+
+html[data-appliance="geyser"] .btn-primary-log {
+  background: linear-gradient(135deg, #f97316, #ea580c 60%, #dc2626);
+  box-shadow: 0 12px 24px -8px rgba(234, 88, 12, 0.44);
+}
+
+html[data-appliance="geyser"] .orb-1 {
+  background: rgba(249, 115, 22, 0.16);
+}
+
+html[data-appliance="geyser"] .orb-2 {
+  background: rgba(245, 158, 11, 0.14);
+}
+
+/* Appliance Switcher Bar */
+.appliance-switcher-wrap {
+  padding: 4px 16px 6px;
+}
+
+.appliance-switcher {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  border-radius: 18px;
+  background: var(--surface);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 20px -10px rgba(15, 23, 42, 0.12);
+}
+
+.appliance-tab {
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 14px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.appliance-tab:active {
+  transform: scale(0.97);
+}
+
+.appliance-tab.active {
+  background: var(--surface-solid);
+  color: var(--text-primary);
+  box-shadow: 0 3px 10px -2px rgba(15, 23, 42, 0.12);
+}
+
+.appliance-tab-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.appliance-tab-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.appliance-tab[data-appliance="washer"].active .appliance-tab-icon {
+  color: #0284c7;
+}
+
+.appliance-tab[data-appliance="geyser"].active .appliance-tab-icon {
+  color: #ea580c;
+}
+
+.appliance-tab-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.appliance-tab-count {
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.appliance-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  flex-shrink: 0;
+  animation: pulseDot 1.3s infinite;
 }
 
 .brand-badge svg {
@@ -1657,6 +1769,33 @@ html[data-theme="dark"] .pill-paid {
 .btn-edit-item:hover {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.timer-kwh-hint {
+  margin: -4px 0 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.care-scope-toggle {
+  margin-bottom: 12px;
+}
+
+.stat-energy-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.stat-energy-val {
+  display: block;
+  margin-top: 3px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Responsive tweaks for smaller phones */

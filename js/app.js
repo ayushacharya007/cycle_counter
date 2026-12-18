@@ -1,4 +1,5 @@
 import {
+  APPLIANCE_CONFIGS,
   DEFAULT_FALLBACK_URL,
   addCareLog,
   addCustomPreset,
@@ -8,6 +9,8 @@ import {
   createDefaultState,
   deleteCareLog,
   deleteWashEntry,
+  getActiveAppliance,
+  getApplianceConfig,
   loadState,
   logWashCycle,
   normalizeState,
@@ -16,7 +19,9 @@ import {
   removePreset,
   saveState,
   setManualCount,
+  switchAppliance,
   undoLastWash,
+  updateAppliance,
   updateCareLog,
   updateSettings
 } from "./storage.js";
@@ -41,13 +46,21 @@ import {
 
 const GAUGE_CIRCUMFERENCE = 2 * Math.PI * 92; // r = 92 in index.html SVG
 
+const BRAND_ICON_PATHS = {
+  washer:
+    '<rect x="3" y="2" width="18" height="20" rx="4"></rect><line x1="3" y1="7.5" x2="21" y2="7.5"></line><circle cx="7.5" cy="4.8" r="1" fill="currentColor" stroke="none"></circle><circle cx="12" cy="14.5" r="4.5"></circle><path d="M8.4 15.2c1.2-.9 2.4-.9 3.6 0s2.4.9 3.6 0"></path>',
+  geyser:
+    '<path d="M12 2c2.5 3.5 5 6.2 5 10a5 5 0 1 1-10 0c0-3.8 2.5-6.5 5-10z"></path><path d="M12 17a2.5 2.5 0 0 0 2.5-2.5c0-1.5-1.2-2.7-2.5-4-1.3 1.3-2.5 2.5-2.5 4A2.5 2.5 0 0 0 12 17z"></path>'
+};
+
 let state = loadState();
 let currentView = "home";
 let showCustomTimerBox = false;
 let timerIntervalId = null;
-let chimePlayedForEndAt = null;
+const chimePlayedForEndAt = { washer: null, geyser: null };
 let careFilter = "all";
 let careSearch = "";
+let careScope = "one";
 let careFormIsFree = true;
 let editingCareId = null;
 let careManualCategory = false;
@@ -58,6 +71,14 @@ const $ = (id) => document.getElementById(id);
 function persist(nextState) {
   state = nextState;
   saveState(state);
+}
+
+function activeApp() {
+  return getActiveAppliance(state);
+}
+
+function activeConfig() {
+  return getApplianceConfig(state.activeAppliance);
 }
 
 function formatRelativeDate(timestamp, now = Date.now()) {
@@ -115,8 +136,10 @@ function showToast(message, { undoAction = null, durationMs = 4200 } = {}) {
 }
 
 function applyTheme() {
-  const theme = state.settings.theme || "system";
+  const theme = state.globalSettings.theme || "system";
   document.documentElement.setAttribute("data-theme", theme);
+  document.documentElement.setAttribute("data-appliance", state.activeAppliance);
+
   const icon = $("icon-theme");
   if (theme === "dark") {
     icon.innerHTML =
@@ -128,6 +151,27 @@ function applyTheme() {
     icon.innerHTML =
       '<circle cx="12" cy="12" r="9"></circle><path d="M12 3v18"></path><path d="M12 8l5-3"></path><path d="M12 13l6-3.5"></path><path d="M12 18l4-2.5"></path>';
   }
+}
+
+function renderApplianceSwitcher() {
+  const activeId = state.activeAppliance;
+  const cfg = activeConfig();
+
+  $("brand-icon").innerHTML = BRAND_ICON_PATHS[activeId] || BRAND_ICON_PATHS.washer;
+  $("tab-home-label").textContent = cfg.shortLabel;
+
+  ["washer", "geyser"].forEach((id) => {
+    const app = state.appliances[id];
+    const tab = $(`switch-${id}`);
+    const isSelected = activeId === id;
+    tab.classList.toggle("active", isSelected);
+    tab.setAttribute("aria-selected", isSelected ? "true" : "false");
+
+    $(`switch-${id}-name`).textContent = app.machineName;
+    $(`badge-${id}-count`).textContent = `${app.currentCount}/${app.settings.thresholds.overdue}`;
+    const snap = getTimerSnapshot(app.timer);
+    $(`dot-${id}-timer`).hidden = snap.status !== "running";
+  });
 }
 
 function switchView(viewName) {
@@ -144,28 +188,46 @@ function switchView(viewName) {
   if (viewName === "settings") renderSettingsView();
 }
 
-function renderHeroAndStatus() {
-  const { thresholds, machineName, nudgeDays } = state.settings;
-  const status = computeCycleStatus(state.currentCount, thresholds);
+function renderSessionTypeChips(app, cfg) {
+  const container = $("cycle-type-chips");
+  container.innerHTML = "";
+  cfg.sessionTypes.forEach((typeName) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip";
+    if (typeName === app.selectedType) btn.classList.add("active");
+    btn.dataset.type = typeName;
+    btn.textContent = typeName;
+    btn.addEventListener("click", () => {
+      persist(updateAppliance(state, app.id, (cur) => ({ ...cur, selectedType: typeName })));
+      renderHeroAndStatus();
+    });
+    container.appendChild(btn);
+  });
+}
 
-  $("header-machine-name").textContent = machineName;
-  $("header-subtitle").textContent = `Descale every ${thresholds.remind}–${thresholds.overdue} cycles`;
+function renderHeroAndStatus() {
+  const app = activeApp();
+  const cfg = activeConfig();
+  const { thresholds, nudgeDays } = app.settings;
+  const status = computeCycleStatus(app.currentCount, thresholds, cfg.kind);
+
+  $("header-machine-name").textContent = app.machineName;
+  $("header-subtitle").textContent = `${cfg.serviceVerb} every ${thresholds.remind}–${thresholds.overdue} ${cfg.unitPlural}`;
 
   const hero = $("hero-card");
   hero.classList.remove("status-healthy", "status-remind", "status-warn", "status-overdue");
   hero.classList.add(`status-${status.level}`);
 
   $("status-label").textContent = status.label;
-  $("target-label").textContent = `Target: ${thresholds.remind}–${thresholds.overdue} cycles`;
-  $("cycle-count").textContent = String(state.currentCount);
+  $("target-label").textContent = `Target: ${thresholds.remind}–${thresholds.overdue} ${cfg.unitPlural}`;
+  $("cycle-count").textContent = String(app.currentCount);
   $("cycle-max").textContent = `/ ${thresholds.overdue}`;
-  $("gauge-caption").textContent =
-    state.currentCount === 1 ? "cycle since descale" : "cycles since descale";
+  $("gauge-caption").textContent = `${app.currentCount === 1 ? cfg.unitSingular : cfg.unitPlural} since ${cfg.serviceVerb.toLowerCase()}`;
 
   const offset = GAUGE_CIRCUMFERENCE * (1 - status.progressRatio);
   $("gauge-progress").style.strokeDashoffset = offset.toFixed(2);
 
-  // Milestone bar & tick positions
   $("milestone-fill").style.width = `${(status.progressRatio * 100).toFixed(1)}%`;
   const remindPct = Math.min(98, (thresholds.remind / thresholds.overdue) * 100);
   const warnPct = Math.min(99, (thresholds.warn / thresholds.overdue) * 100);
@@ -177,12 +239,14 @@ function renderHeroAndStatus() {
 
   $("stat-remaining").textContent =
     status.remainingToOverdue === 0 ? "Due now" : `${status.remainingToOverdue} left`;
-  $("stat-last-wash").textContent = formatRelativeDate(state.lastWashAt) || "Never";
-  $("stat-last-descale").textContent = formatRelativeDate(state.lastDescaleAt) || "Not yet";
+  $("lbl-stat-last-run").textContent = cfg.kind === "geyser" ? "Last Heated" : "Last Wash";
+  $("lbl-stat-last-service").textContent = cfg.kind === "geyser" ? "Last Flushed" : "Last Descale";
+  $("stat-last-wash").textContent = formatRelativeDate(app.lastWashAt) || "Never";
+  $("stat-last-descale").textContent = formatRelativeDate(app.lastDescaleAt) || "Not yet";
 
   // Nudge banner
   const banner = $("nudge-banner");
-  const stats = computeHistoryStats(state);
+  const stats = computeHistoryStats(app);
   const isInactiveNudge =
     nudgeDays > 0 && stats.daysSinceLastWash !== null && stats.daysSinceLastWash >= nudgeDays;
 
@@ -191,39 +255,88 @@ function renderHeroAndStatus() {
     banner.classList.toggle("is-overdue", status.level === "overdue");
     $("nudge-title").textContent =
       status.level === "overdue"
-        ? "Descale Overdue!"
+        ? `${cfg.serviceVerb} Overdue!`
         : status.level === "warn"
-          ? "Descale Recommended Soon"
-          : "Approaching Descale Window";
+          ? `${cfg.serviceVerb} Recommended Soon`
+          : `Approaching ${cfg.serviceVerb} Window`;
     $("nudge-text").textContent = status.description;
-    $("btn-nudge-action").textContent = "Mark Descaled";
+    $("btn-nudge-action").textContent = cfg.serviceButton;
     $("btn-nudge-action").dataset.nudgeMode = "descale";
   } else if (isInactiveNudge) {
     banner.hidden = false;
     banner.classList.remove("is-overdue");
-    $("nudge-title").textContent = `${stats.daysSinceLastWash} days since last wash`;
-    $("nudge-text").textContent = "Did you run a laundry load recently and forget to log it?";
+    $("nudge-title").textContent = `${stats.daysSinceLastWash} days since last ${cfg.runVerb.toLowerCase()}`;
+    $("nudge-text").textContent =
+      cfg.kind === "geyser"
+        ? "Used hot water recently and forgot to log it?"
+        : "Did you run a laundry load recently and forget to log it?";
     $("btn-nudge-action").textContent = "+1 Log Now";
     $("btn-nudge-action").dataset.nudgeMode = "log";
   } else {
     banner.hidden = true;
   }
 
-  // Action buttons
-  $("btn-undo-wash").disabled = state.currentCount <= 0 && state.washHistory.length === 0;
-  $("btn-open-descale").classList.toggle("is-ready", state.currentCount >= thresholds.remind);
-  $("log-subtext").textContent = state.autoStartTimer
-    ? `Logs ${state.selectedType} + starts ${formatPresetMinutes(state.selectedPresetMinutes)} timer`
-    : `Counts as ${state.selectedType} wash`;
+  // Primary Action Card copy
+  $("action-title").textContent =
+    cfg.kind === "geyser" ? "Log Heating Session" : "Log a Wash";
+  $("btn-log-title").textContent = cfg.logCta;
+  $("btn-descale-label").textContent = cfg.serviceButton;
+  $("btn-undo-wash").disabled = app.currentCount <= 0 && app.washHistory.length === 0;
+  $("btn-open-descale").classList.toggle("is-ready", app.currentCount >= thresholds.remind);
+  $("log-subtext").textContent = app.autoStartTimer
+    ? `Logs ${app.selectedType} + starts ${formatPresetMinutes(app.selectedPresetMinutes)} timer`
+    : `Counts as ${app.selectedType} ${cfg.unitSingular}`;
 
-  document.querySelectorAll("#cycle-type-chips .chip").forEach((chip) => {
-    chip.classList.toggle("active", chip.dataset.type === state.selectedType);
+  renderSessionTypeChips(app, cfg);
+}
+
+function checkAllTimerCompletions() {
+  ["washer", "geyser"].forEach((id) => {
+    const app = state.appliances[id];
+    const cfg = getApplianceConfig(id);
+    const snap = getTimerSnapshot(app.timer);
+    if (snap.status === "completed" && app.timer.status !== "completed") {
+      persist(
+        updateAppliance(state, id, (cur) => ({
+          ...cur,
+          timer: { ...cur.timer, status: "completed", remainingSec: 0 }
+        }))
+      );
+      if (state.globalSettings.soundEnabled && chimePlayedForEndAt[id] !== snap.endAt) {
+        chimePlayedForEndAt[id] = snap.endAt;
+        playCompletionChime();
+      }
+      const msg =
+        cfg.kind === "geyser"
+          ? `${app.machineName}: ${snap.label} finished! Switch OFF the geyser.`
+          : `${app.machineName}: ${snap.label} finished! Time to unload.`;
+      showToast(msg, { durationMs: 6500 });
+    }
   });
 }
 
 function renderTimerPanel() {
-  $("toggle-auto-timer").checked = Boolean(state.autoStartTimer);
-  const snap = getTimerSnapshot(state.timer);
+  checkAllTimerCompletions();
+  const app = activeApp();
+  const cfg = activeConfig();
+
+  $("timer-title").textContent = cfg.timerTitle;
+  $("timer-subtitle").textContent = cfg.timerSubtitle;
+  $("timer-auto-label").textContent = cfg.autoTimerHint;
+  $("toggle-auto-timer").checked = Boolean(app.autoStartTimer);
+
+  const wattage = Number(app.settings.wattage) || 0;
+  const kwhHint = $("timer-kwh-hint");
+  if (wattage > 0) {
+    const mins = app.selectedPresetMinutes || cfg.defaultPresetMinutes;
+    const estKwh = ((wattage / 1000) * (mins / 60)).toFixed(2);
+    kwhHint.hidden = false;
+    kwhHint.textContent = `At ${wattage}W: ${formatPresetMinutes(mins)} uses ~${estKwh} kWh`;
+  } else {
+    kwhHint.hidden = true;
+  }
+
+  const snap = getTimerSnapshot(app.timer);
   const hero = $("hero-card");
   hero.classList.toggle("is-washing", snap.status === "running");
 
@@ -247,8 +360,8 @@ function renderTimerPanel() {
       hour: "numeric",
       minute: "2-digit"
     });
-    $("timer-meta").textContent = `${snap.label} · Finishes at ${endStr}`;
-    $("timer-badge").textContent = "Running";
+    $("timer-meta").textContent = `${snap.label} · ${cfg.kind === "geyser" ? "Turn off" : "Finishes"} at ${endStr}`;
+    $("timer-badge").textContent = cfg.kind === "geyser" ? "Heating" : "Running";
     $("btn-timer-pause").textContent = "Pause";
     $("btn-timer-pause").hidden = false;
     $("btn-timer-plus5").hidden = false;
@@ -261,35 +374,26 @@ function renderTimerPanel() {
     $("btn-timer-plus5").hidden = false;
     $("btn-timer-stop").textContent = "Stop";
   } else if (snap.status === "completed") {
-    $("timer-meta").textContent = `${snap.label} · Wash complete!`;
+    $("timer-meta").textContent =
+      cfg.kind === "geyser" ? `${snap.label} · Switch off geyser!` : `${snap.label} · Wash complete!`;
     $("timer-badge").textContent = "Done!";
     $("btn-timer-pause").hidden = true;
     $("btn-timer-plus5").hidden = true;
     $("btn-timer-stop").textContent = "Dismiss";
-
-    if (state.timer.status !== "completed") {
-      persist({
-        ...state,
-        timer: { ...state.timer, status: "completed", remainingSec: 0 }
-      });
-      if (state.settings.soundEnabled && chimePlayedForEndAt !== snap.endAt) {
-        chimePlayedForEndAt = snap.endAt;
-        playCompletionChime();
-      }
-      showToast(`${snap.label} finished! Time to unload.`);
-    }
   }
 }
 
 function renderTimerPresets() {
+  const app = activeApp();
+  const cfg = activeConfig();
   const container = $("timer-presets");
   container.innerHTML = "";
 
-  state.settings.presets.forEach((preset) => {
+  app.settings.presets.forEach((preset) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "timer-preset-btn";
-    if (!showCustomTimerBox && state.selectedPresetMinutes === preset.minutes) {
+    if (!showCustomTimerBox && app.selectedPresetMinutes === preset.minutes) {
       btn.classList.add("selected");
     }
     const timeText = formatPresetMinutes(preset.minutes);
@@ -298,12 +402,16 @@ function renderTimerPresets() {
     btn.addEventListener("click", () => {
       showCustomTimerBox = false;
       $("custom-timer-box").hidden = true;
-      const timerLabel = preset.label ? `${preset.label} (${timeText})` : `${timeText} Wash`;
-      persist({
-        ...state,
-        selectedPresetMinutes: preset.minutes,
-        timer: startTimerState({ minutes: preset.minutes, label: timerLabel })
-      });
+      const timerLabel = preset.label
+        ? `${preset.label} (${timeText})`
+        : `${timeText} ${cfg.runVerb}`;
+      persist(
+        updateAppliance(state, app.id, (cur) => ({
+          ...cur,
+          selectedPresetMinutes: preset.minutes,
+          timer: startTimerState({ minutes: preset.minutes, label: timerLabel })
+        }))
+      );
       renderAll();
       startTimerLoop();
     });
@@ -321,122 +429,6 @@ function renderTimerPresets() {
     renderTimerPresets();
   });
   container.appendChild(customBtn);
-}
-
-function renderHistoryView() {
-  const stats = computeHistoryStats(state);
-  $("kpi-total-washes").textContent = String(stats.totalLifetimeWashes);
-  $("kpi-total-descales").textContent = String(stats.totalDescales);
-  $("kpi-avg-cycles").textContent =
-    stats.avgPerDescale !== null ? String(stats.avgPerDescale) : "—";
-  $("kpi-days-since").textContent =
-    stats.daysSinceLastWash !== null ? `${stats.daysSinceLastWash}d` : "—";
-
-  // Descale History
-  const descaleList = $("descale-history-list");
-  descaleList.innerHTML = "";
-  if (state.descaleHistory.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = "timeline-empty";
-    empty.textContent = "No descale events recorded yet. Reset here after cleaning your drum.";
-    descaleList.appendChild(empty);
-  } else {
-    state.descaleHistory.forEach((entry) => {
-      const row = document.createElement("div");
-      row.className = "timeline-item";
-
-      const main = document.createElement("div");
-      main.className = "timeline-main";
-
-      const title = document.createElement("div");
-      title.className = "timeline-title";
-      title.textContent = `Descaled after ${entry.cyclesAtDescale} cycle${entry.cyclesAtDescale === 1 ? "" : "s"}`;
-
-      const badge = document.createElement("span");
-      badge.className = `pill ${entry.wasOverdue ? "pill-subtle" : "pill-accent"}`;
-      badge.textContent = entry.wasOverdue ? "Overdue" : "On time";
-      title.appendChild(badge);
-
-      const sub = document.createElement("div");
-      sub.className = "timeline-sub";
-      sub.textContent = entry.note
-        ? `${formatFullTimestamp(entry.timestamp)} · ${entry.note}`
-        : formatFullTimestamp(entry.timestamp);
-
-      main.appendChild(title);
-      main.appendChild(sub);
-      row.appendChild(main);
-      descaleList.appendChild(row);
-    });
-  }
-
-  // Wash Cycle History
-  const washList = $("wash-history-list");
-  washList.innerHTML = "";
-  $("wash-history-count").textContent = `${state.washHistory.length} logged`;
-
-  if (state.washHistory.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = "timeline-empty";
-    empty.textContent = "No wash cycles logged yet. Tap +1 Log Wash Cycle when you run a load.";
-    washList.appendChild(empty);
-  } else {
-    state.washHistory.slice(0, 60).forEach((entry, idx) => {
-      const row = document.createElement("div");
-      row.className = "timeline-item";
-
-      const main = document.createElement("div");
-      main.className = "timeline-main";
-
-      const title = document.createElement("div");
-      title.className = "timeline-title";
-      title.textContent = `${entry.type} Wash`;
-
-      if (idx === 0) {
-        const latest = document.createElement("span");
-        latest.className = "pill pill-accent";
-        latest.textContent = "Latest";
-        title.appendChild(latest);
-      }
-
-      const sub = document.createElement("div");
-      sub.className = "timeline-sub";
-      sub.textContent = formatFullTimestamp(entry.timestamp);
-
-      main.appendChild(title);
-      main.appendChild(sub);
-
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "btn-delete-item";
-      delBtn.setAttribute("aria-label", "Remove wash entry");
-      delBtn.textContent = "×";
-      delBtn.addEventListener("click", () => {
-        persist(deleteWashEntry(state, entry.id));
-        renderAll();
-        showToast("Wash entry removed");
-      });
-
-      row.appendChild(main);
-      row.appendChild(delBtn);
-      washList.appendChild(row);
-    });
-  }
-}
-
-function getLiveOrDeployedBaseUrl() {
-  const { protocol, hostname, origin, pathname } = window.location;
-  if (protocol.startsWith("http") && hostname !== "localhost" && hostname !== "127.0.0.1") {
-    return `${origin}${pathname}`;
-  }
-  return DEFAULT_FALLBACK_URL;
-}
-
-function renderShortcutBuilder() {
-  const type = $("sc-type").value;
-  const timerMinutes = Number.parseInt($("sc-timer").value, 10) || 0;
-  const url = buildShortcutUrl(getLiveOrDeployedBaseUrl(), { type, timerMinutes });
-  $("shortcut-url-output").textContent = url;
 }
 
 function toDateInputValue(timestamp = Date.now()) {
@@ -465,10 +457,15 @@ function resetCareForm() {
   editingCareId = null;
   careManualCategory = false;
   careManualCost = false;
-  $("care-form-title").textContent = "Add Care Note";
+  const cfg = activeConfig();
+  $("care-form-title").textContent = `Add ${cfg.shortLabel} Note`;
   $("btn-save-care-note").textContent = "Save Care Note";
   $("btn-cancel-care-edit").hidden = true;
   $("care-note-input").value = "";
+  $("care-note-input").placeholder =
+    cfg.kind === "geyser"
+      ? "e.g. Replaced heating element $25, or Flushed geyser tank free"
+      : "e.g. Replaced inlet valve paid $35, or Deep cleaned drum free under warranty";
   $("care-date-input").value = toDateInputValue();
   $("care-category-input").value = "deep_clean";
   $("care-cost-input").value = "";
@@ -477,20 +474,63 @@ function resetCareForm() {
 }
 
 function renderCareView() {
-  const currency = state.settings.currency || "USD";
+  const app = activeApp();
+  const cfg = activeConfig();
+  const currency = state.globalSettings.currency || "USD";
   const curMeta = CURRENCIES[currency] || CURRENCIES.USD;
   $("care-currency-symbol").textContent = curMeta.symbol.trim();
   if (!$("care-date-input").value) {
     $("care-date-input").value = toDateInputValue();
   }
+  if (!editingCareId) {
+    $("care-form-title").textContent = `Add ${app.machineName} Note`;
+    $("care-note-input").placeholder =
+      cfg.kind === "geyser"
+        ? "e.g. Replaced heating element $25, or Flushed geyser tank free"
+        : "e.g. Replaced inlet valve paid $35, or Deep cleaned drum free under warranty";
+  }
 
-  const insights = buildCareInsights(state);
+  $("btn-care-scope-one").textContent = app.machineName;
+  $("btn-care-scope-one").classList.toggle("active", careScope === "one");
+  $("btn-care-scope-all").classList.toggle("active", careScope === "all");
+
+  const combinedLogs = [
+    ...(state.appliances.washer.careLogs || []).map((l) => ({
+      ...l,
+      _appName: state.appliances.washer.machineName
+    })),
+    ...(state.appliances.geyser.careLogs || []).map((l) => ({
+      ...l,
+      _appName: state.appliances.geyser.machineName
+    }))
+  ].sort((a, b) => b.timestamp - a.timestamp);
+
+  const insightsTarget =
+    careScope === "all"
+      ? {
+          kind: "washer",
+          careLogs: combinedLogs,
+          totalLifetimeWashes:
+            state.appliances.washer.totalLifetimeWashes + state.appliances.geyser.totalLifetimeWashes
+        }
+      : app;
+
+  const insights = buildCareInsights(insightsTarget, {
+    currency,
+    kind: careScope === "all" ? "washer" : cfg.kind
+  });
+
   $("care-kpi-spent").textContent = formatMoney(insights.totalSpent, currency);
   $("care-kpi-free").textContent = `${insights.freeCount} item${insights.freeCount === 1 ? "" : "s"}`;
+  $("lbl-care-per-run").textContent =
+    careScope === "all"
+      ? "Cost / Run"
+      : cfg.kind === "geyser"
+        ? "Cost / Heat"
+        : "Cost / Wash";
   $("care-kpi-per-wash").textContent =
     insights.costPerWash !== null ? formatMoney(insights.costPerWash, currency) : "—";
 
-  // Plain-English AI-style Summary
   const summaryBox = $("care-summary-box");
   summaryBox.innerHTML = "";
   insights.summaryLines.forEach((line) => {
@@ -499,7 +539,6 @@ function renderCareView() {
     summaryBox.appendChild(p);
   });
 
-  // Stacked spend bar & Category breakdown
   const stacked = $("care-spend-stacked");
   const breakdown = $("care-category-breakdown");
   stacked.innerHTML = "";
@@ -561,10 +600,11 @@ function renderCareView() {
     breakdown.appendChild(row);
   });
 
-  // Machine Health Checklist
+  // Machine Health Checklist (always shows active appliance's routine checks)
+  const appChecklistInsights = buildCareInsights(app, { currency, kind: cfg.kind });
   const checklist = $("care-checklist-list");
   checklist.innerHTML = "";
-  insights.routineStatus.forEach((item) => {
+  appChecklistInsights.routineStatus.forEach((item) => {
     const row = document.createElement("div");
     row.className = "timeline-item";
 
@@ -614,8 +654,8 @@ function renderCareView() {
     checklist.appendChild(row);
   });
 
-  // Filterable Maintenance Timeline
-  const logs = state.careLogs || [];
+  // Filterable Maintenance Timeline for active appliance
+  const logs = app.careLogs || [];
   const query = careSearch.trim().toLowerCase();
   const filtered = logs.filter((entry) => {
     if (careFilter === "paid" && entry.isFree) return false;
@@ -643,7 +683,7 @@ function renderCareView() {
     empty.className = "timeline-empty";
     empty.textContent =
       logs.length === 0
-        ? "No care notes yet. Log deep cleans, part replacements, or repair bills above."
+        ? `No care notes yet for ${app.machineName}. Log cleans, parts, or repair bills above.`
         : "No notes match that filter or search.";
     timeline.appendChild(empty);
   } else {
@@ -681,7 +721,7 @@ function renderCareView() {
       });
       sub.textContent =
         typeof entry.cyclesAtEvent === "number"
-          ? `${dateLabel} · @ ${entry.cyclesAtEvent} cycles`
+          ? `${dateLabel} · @ ${entry.cyclesAtEvent} ${cfg.unitPlural}`
           : dateLabel;
 
       const noteBody = document.createElement("div");
@@ -737,20 +777,196 @@ function renderCareView() {
   }
 }
 
+function renderHistoryView() {
+  const app = activeApp();
+  const cfg = activeConfig();
+  const stats = computeHistoryStats(app);
+
+  $("lbl-kpi-total-runs").textContent =
+    cfg.kind === "geyser" ? "Total Sessions" : "Total Washes";
+  $("lbl-kpi-total-services").textContent =
+    cfg.kind === "geyser" ? "Flushes Done" : "Descales Done";
+  $("lbl-kpi-avg-service").textContent =
+    cfg.kind === "geyser" ? "Avg / Flush" : "Avg / Descale";
+  $("lbl-kpi-days-since").textContent =
+    cfg.kind === "geyser" ? "Days Since Heat" : "Days Since Wash";
+
+  $("history-service-title").textContent =
+    cfg.kind === "geyser" ? "Flush & Descale History" : "Descale History";
+  $("history-runs-title").textContent =
+    cfg.kind === "geyser" ? "Recent Heating Sessions" : "Recent Wash Cycles";
+  $("btn-history-descale").textContent =
+    cfg.kind === "geyser" ? "+ Record Flush" : "+ Record Descale";
+
+  $("kpi-total-washes").textContent = String(stats.totalLifetimeWashes);
+  $("kpi-total-descales").textContent = String(stats.totalDescales);
+  $("kpi-avg-cycles").textContent =
+    stats.avgPerDescale !== null ? String(stats.avgPerDescale) : "—";
+  $("kpi-days-since").textContent =
+    stats.daysSinceLastWash !== null ? `${stats.daysSinceLastWash}d` : "—";
+
+  const kwhCard = $("history-kwh-callout");
+  if (stats.estimatedKwh !== null) {
+    kwhCard.hidden = false;
+    $("history-kwh-value").textContent = `~${stats.estimatedKwh} kWh`;
+  } else {
+    kwhCard.hidden = true;
+  }
+
+  const descaleList = $("descale-history-list");
+  descaleList.innerHTML = "";
+  if (app.descaleHistory.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "timeline-empty";
+    empty.textContent = `No ${cfg.serviceVerb.toLowerCase()} events recorded yet.`;
+    descaleList.appendChild(empty);
+  } else {
+    app.descaleHistory.forEach((entry) => {
+      const row = document.createElement("div");
+      row.className = "timeline-item";
+
+      const main = document.createElement("div");
+      main.className = "timeline-main";
+
+      const title = document.createElement("div");
+      title.className = "timeline-title";
+      const unitWord = entry.cyclesAtDescale === 1 ? cfg.unitSingular : cfg.unitPlural;
+      title.textContent = `${cfg.servicePast} after ${entry.cyclesAtDescale} ${unitWord}`;
+
+      const badge = document.createElement("span");
+      badge.className = `pill ${entry.wasOverdue ? "pill-subtle" : "pill-accent"}`;
+      badge.textContent = entry.wasOverdue ? "Overdue" : "On time";
+      title.appendChild(badge);
+
+      const sub = document.createElement("div");
+      sub.className = "timeline-sub";
+      sub.textContent = entry.note
+        ? `${formatFullTimestamp(entry.timestamp)} · ${entry.note}`
+        : formatFullTimestamp(entry.timestamp);
+
+      main.appendChild(title);
+      main.appendChild(sub);
+      row.appendChild(main);
+      descaleList.appendChild(row);
+    });
+  }
+
+  const washList = $("wash-history-list");
+  washList.innerHTML = "";
+  $("wash-history-count").textContent = `${app.washHistory.length} logged`;
+
+  if (app.washHistory.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "timeline-empty";
+    empty.textContent = `No ${cfg.unitPlural} logged yet.`;
+    washList.appendChild(empty);
+  } else {
+    app.washHistory.slice(0, 60).forEach((entry, idx) => {
+      const row = document.createElement("div");
+      row.className = "timeline-item";
+
+      const main = document.createElement("div");
+      main.className = "timeline-main";
+
+      const title = document.createElement("div");
+      title.className = "timeline-title";
+      title.textContent = `${entry.type} ${cfg.runVerb}`;
+
+      if (typeof entry.durationMinutes === "number") {
+        const durBadge = document.createElement("span");
+        durBadge.className = "pill pill-subtle";
+        durBadge.textContent = formatPresetMinutes(entry.durationMinutes);
+        title.appendChild(durBadge);
+      }
+
+      if (idx === 0) {
+        const latest = document.createElement("span");
+        latest.className = "pill pill-accent";
+        latest.textContent = "Latest";
+        title.appendChild(latest);
+      }
+
+      const sub = document.createElement("div");
+      sub.className = "timeline-sub";
+      sub.textContent = formatFullTimestamp(entry.timestamp);
+
+      main.appendChild(title);
+      main.appendChild(sub);
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn-delete-item";
+      delBtn.setAttribute("aria-label", "Remove entry");
+      delBtn.textContent = "×";
+      delBtn.addEventListener("click", () => {
+        persist(deleteWashEntry(state, entry.id));
+        renderAll();
+        showToast("Entry removed");
+      });
+
+      row.appendChild(main);
+      row.appendChild(delBtn);
+      washList.appendChild(row);
+    });
+  }
+}
+
+function getLiveOrDeployedBaseUrl() {
+  const { protocol, hostname, origin, pathname } = window.location;
+  if (protocol.startsWith("http") && hostname !== "localhost" && hostname !== "127.0.0.1") {
+    return `${origin}${pathname}`;
+  }
+  return DEFAULT_FALLBACK_URL;
+}
+
+function renderShortcutBuilder() {
+  const app = activeApp();
+  const cfg = activeConfig();
+  $("sc-appliance-pill").textContent = app.machineName;
+  $("lbl-sc-type").textContent = cfg.kind === "geyser" ? "Heating Mode" : "Wash Type";
+
+  const select = $("sc-type");
+  const prevVal = select.value;
+  select.innerHTML = "";
+  cfg.sessionTypes.forEach((t) => {
+    const opt = document.createElement("option");
+    opt.value = t;
+    opt.textContent = t;
+    select.appendChild(opt);
+  });
+  select.value = cfg.sessionTypes.includes(prevVal) ? prevVal : cfg.defaultType;
+
+  const timerMinutes = Number.parseInt($("sc-timer").value, 10) || 0;
+  const url = buildShortcutUrl(getLiveOrDeployedBaseUrl(), {
+    appliance: app.id,
+    type: select.value,
+    timerMinutes
+  });
+  $("shortcut-url-output").textContent = url;
+}
+
 function renderSettingsView() {
-  $("set-machine-name").value = state.settings.machineName;
-  $("set-remind").value = state.settings.thresholds.remind;
-  $("set-warn").value = state.settings.thresholds.warn;
-  $("set-overdue").value = state.settings.thresholds.overdue;
-  $("set-nudge-days").value = state.settings.nudgeDays;
-  $("set-theme").value = state.settings.theme;
-  $("set-currency").value = state.settings.currency || "USD";
-  $("set-sound").checked = Boolean(state.settings.soundEnabled);
-  $("set-manual-count").value = state.currentCount;
+  const app = activeApp();
+  const cfg = activeConfig();
+
+  $("settings-machine-title").textContent = `${cfg.shortLabel} & Thresholds`;
+  $("lbl-set-machine-name").textContent = `${cfg.shortLabel} Name`;
+  $("set-machine-name").value = app.machineName;
+  $("set-machine-name").placeholder = cfg.defaultName;
+  $("set-remind").value = app.settings.thresholds.remind;
+  $("set-warn").value = app.settings.thresholds.warn;
+  $("set-overdue").value = app.settings.thresholds.overdue;
+  $("set-nudge-days").value = app.settings.nudgeDays;
+  $("set-wattage").value = app.settings.wattage;
+
+  $("set-theme").value = state.globalSettings.theme;
+  $("set-currency").value = state.globalSettings.currency || "USD";
+  $("set-sound").checked = Boolean(state.globalSettings.soundEnabled);
+  $("set-manual-count").value = app.currentCount;
 
   const list = $("settings-presets-list");
   list.innerHTML = "";
-  state.settings.presets.forEach((preset) => {
+  app.settings.presets.forEach((preset) => {
     const tag = document.createElement("span");
     tag.className = "preset-tag";
 
@@ -759,7 +975,7 @@ function renderSettingsView() {
     label.textContent = preset.label ? `${dur} · ${preset.label}` : dur;
     tag.appendChild(label);
 
-    if (state.settings.presets.length > 1) {
+    if (app.settings.presets.length > 1) {
       const rm = document.createElement("button");
       rm.type = "button";
       rm.setAttribute("aria-label", `Remove ${dur} preset`);
@@ -776,6 +992,7 @@ function renderSettingsView() {
 
 function renderAll() {
   applyTheme();
+  renderApplianceSwitcher();
   renderHeroAndStatus();
   renderTimerPanel();
   if (currentView === "care") renderCareView();
@@ -784,53 +1001,71 @@ function renderAll() {
   if (currentView === "settings") renderSettingsView();
 }
 
+function hasAnyRunningTimer() {
+  return ["washer", "geyser"].some(
+    (id) => getTimerSnapshot(state.appliances[id].timer).status === "running"
+  );
+}
+
 function startTimerLoop() {
   if (timerIntervalId !== null) return;
-  const snap = getTimerSnapshot(state.timer);
-  if (snap.status !== "running") return;
+  if (!hasAnyRunningTimer()) return;
 
   timerIntervalId = setInterval(() => {
-    const currentSnap = getTimerSnapshot(state.timer);
+    renderApplianceSwitcher();
     renderTimerPanel();
-    if (currentSnap.status !== "running") {
+    if (!hasAnyRunningTimer()) {
       clearInterval(timerIntervalId);
       timerIntervalId = null;
     }
   }, 1000);
 }
 
-function handleLogWash({ type = state.selectedType, timerMinutes = null, source = "tap" } = {}) {
-  let next = logWashCycle(state, { type });
-  if (timerMinutes && timerMinutes > 0) {
-    next = {
-      ...next,
-      selectedPresetMinutes: timerMinutes,
+function handleLogWash({
+  applianceId = state.activeAppliance,
+  type,
+  timerMinutes = null,
+  source = "tap"
+} = {}) {
+  let working = switchAppliance(state, applianceId);
+  const appBefore = getActiveAppliance(working, applianceId);
+  const cfg = getApplianceConfig(applianceId);
+  const chosenType = type || appBefore.selectedType;
+  const activeTimerMins =
+    timerMinutes && timerMinutes > 0
+      ? timerMinutes
+      : appBefore.autoStartTimer
+        ? appBefore.selectedPresetMinutes || cfg.defaultPresetMinutes
+        : null;
+
+  let next = logWashCycle(working, {
+    applianceId,
+    type: chosenType,
+    durationMinutes: activeTimerMins
+  });
+
+  if (activeTimerMins && activeTimerMins > 0) {
+    next = updateAppliance(next, applianceId, (cur) => ({
+      ...cur,
+      selectedPresetMinutes: activeTimerMins,
       timer: startTimerState({
-        minutes: timerMinutes,
-        label: `${type} (${formatPresetMinutes(timerMinutes)})`
+        minutes: activeTimerMins,
+        label: `${chosenType} (${formatPresetMinutes(activeTimerMins)})`
       })
-    };
-  } else if (next.autoStartTimer) {
-    const dur = next.selectedPresetMinutes || 45;
-    next = {
-      ...next,
-      timer: startTimerState({
-        minutes: dur,
-        label: `${type} (${formatPresetMinutes(dur)})`
-      })
-    };
+    }));
   }
 
   persist(next);
   renderAll();
   startTimerLoop();
 
-  const prefix = source === "shortcut" ? "Shortcut logged" : "Logged";
-  showToast(`${prefix}: Cycle #${state.currentCount} (${type})`, {
+  const updatedApp = getActiveAppliance(state, applianceId);
+  const prefix = source === "shortcut" ? "Shortcut logged" : updatedApp.machineName;
+  showToast(`${prefix}: #${updatedApp.currentCount} (${chosenType})`, {
     undoAction: () => {
-      persist(undoLastWash(state));
+      persist(undoLastWash(state, applianceId));
       renderAll();
-      showToast("Last cycle undone");
+      showToast("Last entry undone");
     }
   });
 }
@@ -839,25 +1074,38 @@ function readCustomMinutesInput() {
   const hours = Math.max(0, Number.parseInt($("custom-hours").value, 10) || 0);
   const mins = Math.max(0, Number.parseInt($("custom-minutes").value, 10) || 0);
   const total = Math.min(720, hours * 60 + mins);
-  return total > 0 ? total : 45;
+  return total > 0 ? total : activeConfig().defaultPresetMinutes;
 }
 
 function handleIncomingUrlActions() {
   const parsed = parseShortcutParams(window.location.search);
   if (parsed.action !== "log") return;
 
-  // Clean URL immediately so a browser refresh never double-logs
   const cleanUrl = `${window.location.pathname}${window.location.hash || ""}`;
   window.history.replaceState({}, document.title, cleanUrl);
 
+  const targetApp = getActiveAppliance(state, parsed.appliance);
   handleLogWash({
-    type: parsed.type || state.selectedType,
+    applianceId: parsed.appliance,
+    type: parsed.type || targetApp.selectedType,
     timerMinutes: parsed.timerMinutes,
     source: "shortcut"
   });
 }
 
 function bindEvents() {
+  // Appliance switcher
+  ["washer", "geyser"].forEach((id) => {
+    $(`switch-${id}`).addEventListener("click", () => {
+      if (state.activeAppliance === id) return;
+      showCustomTimerBox = false;
+      $("custom-timer-box").hidden = true;
+      resetCareForm();
+      persist(switchAppliance(state, id));
+      renderAll();
+    });
+  });
+
   // Navigation
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.addEventListener("click", () => switchView(btn.dataset.view));
@@ -866,52 +1114,46 @@ function bindEvents() {
   // Quick theme cycle button in header
   $("btn-theme-toggle").addEventListener("click", () => {
     const order = ["system", "light", "dark"];
-    const nextTheme = order[(order.indexOf(state.settings.theme) + 1) % order.length];
+    const nextTheme = order[(order.indexOf(state.globalSettings.theme) + 1) % order.length];
     persist(updateSettings(state, { theme: nextTheme }));
     renderAll();
     const labels = { system: "Auto theme", light: "Light mode", dark: "Dark mode" };
     showToast(labels[nextTheme]);
   });
 
-  // Cycle type chips
-  document.querySelectorAll("#cycle-type-chips .chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      persist({ ...state, selectedType: chip.dataset.type });
-      renderHeroAndStatus();
-    });
-  });
-
-  // Primary Log Wash button
+  // Primary Log button
   $("btn-log-wash").addEventListener("click", () => {
-    handleLogWash({ type: state.selectedType });
+    handleLogWash({ applianceId: state.activeAppliance, type: activeApp().selectedType });
   });
 
-  // Undo last wash
+  // Undo last
   $("btn-undo-wash").addEventListener("click", () => {
     persist(undoLastWash(state));
     renderAll();
-    showToast("Last wash removed");
+    showToast("Last entry removed");
   });
 
   // Nudge banner action
-  $("btn-nudge-action").addEventListener("click", (e) => {
-    if (e.currentTarget.dataset.nudgeMode === "log") {
-      handleLogWash({ type: state.selectedType });
-    } else {
-      $("descale-note-input").value = "";
-      $("modal-descale").hidden = false;
-    }
-  });
-
-  // Descale modal
   const openDescaleModal = () => {
+    const app = activeApp();
+    const cfg = activeConfig();
     $("descale-note-input").value = "";
     $("descale-log-care").checked = true;
     $("descale-cost-input").value = "0";
     $("descale-cost-wrap").hidden = false;
-    $("modal-descale-desc").innerHTML = `This will save your current run (<strong>${state.currentCount} cycles</strong>) into Descale History and reset the counter back to <strong>0</strong>.`;
+    $("modal-descale-title").textContent = `Record ${cfg.serviceVerb} & Reset?`;
+    $("modal-descale-desc").innerHTML = `This will save your current <strong>${app.machineName}</strong> run (<strong>${app.currentCount} ${cfg.unitPlural}</strong>) into history and reset the counter back to <strong>0</strong>.`;
     $("modal-descale").hidden = false;
   };
+
+  $("btn-nudge-action").addEventListener("click", (e) => {
+    if (e.currentTarget.dataset.nudgeMode === "log") {
+      handleLogWash({ applianceId: state.activeAppliance, type: activeApp().selectedType });
+    } else {
+      openDescaleModal();
+    }
+  });
+
   $("descale-log-care").addEventListener("change", (e) => {
     $("descale-cost-wrap").hidden = !e.target.checked;
   });
@@ -921,6 +1163,7 @@ function bindEvents() {
     $("modal-descale").hidden = true;
   });
   $("btn-confirm-descale").addEventListener("click", () => {
+    const cfg = activeConfig();
     const note = $("descale-note-input").value;
     const logToCare = $("descale-log-care").checked;
     const costVal = Number.parseFloat($("descale-cost-input").value) || 0;
@@ -934,12 +1177,17 @@ function bindEvents() {
     );
     $("modal-descale").hidden = true;
     renderAll();
-    showToast("Descale recorded! Cycle counter reset to 0.");
+    showToast(`${cfg.servicePast}! Counter reset to 0.`);
   });
 
   // Timer controls
   $("toggle-auto-timer").addEventListener("change", (e) => {
-    persist({ ...state, autoStartTimer: e.target.checked });
+    persist(
+      updateAppliance(state, state.activeAppliance, (cur) => ({
+        ...cur,
+        autoStartTimer: e.target.checked
+      }))
+    );
     renderHeroAndStatus();
   });
 
@@ -949,11 +1197,13 @@ function bindEvents() {
     const label = labelInput || `${formatPresetMinutes(mins)} Custom`;
     showCustomTimerBox = false;
     $("custom-timer-box").hidden = true;
-    persist({
-      ...state,
-      selectedPresetMinutes: mins,
-      timer: startTimerState({ minutes: mins, label })
-    });
+    persist(
+      updateAppliance(state, state.activeAppliance, (cur) => ({
+        ...cur,
+        selectedPresetMinutes: mins,
+        timer: startTimerState({ minutes: mins, label })
+      }))
+    );
     renderAll();
     startTimerLoop();
   });
@@ -970,42 +1220,74 @@ function bindEvents() {
   });
 
   $("btn-timer-pause").addEventListener("click", () => {
-    const snap = getTimerSnapshot(state.timer);
+    const app = activeApp();
+    const snap = getTimerSnapshot(app.timer);
     if (snap.status === "running") {
-      persist({ ...state, timer: pauseTimerState(state.timer) });
-      if (timerIntervalId !== null) {
+      persist(
+        updateAppliance(state, app.id, (cur) => ({
+          ...cur,
+          timer: pauseTimerState(cur.timer)
+        }))
+      );
+      if (!hasAnyRunningTimer() && timerIntervalId !== null) {
         clearInterval(timerIntervalId);
         timerIntervalId = null;
       }
     } else if (snap.status === "paused") {
-      persist({ ...state, timer: resumeTimerState(state.timer) });
+      persist(
+        updateAppliance(state, app.id, (cur) => ({
+          ...cur,
+          timer: resumeTimerState(cur.timer)
+        }))
+      );
       startTimerLoop();
     }
+    renderApplianceSwitcher();
     renderTimerPanel();
     renderHeroAndStatus();
   });
 
   $("btn-timer-plus5").addEventListener("click", () => {
-    persist({ ...state, timer: extendTimerState(state.timer, 5) });
+    persist(
+      updateAppliance(state, state.activeAppliance, (cur) => ({
+        ...cur,
+        timer: extendTimerState(cur.timer, 5)
+      }))
+    );
     renderTimerPanel();
   });
 
   $("btn-timer-stop").addEventListener("click", () => {
-    persist({ ...state, timer: stopTimerState() });
-    if (timerIntervalId !== null) {
+    persist(
+      updateAppliance(state, state.activeAppliance, (cur) => ({
+        ...cur,
+        timer: stopTimerState()
+      }))
+    );
+    if (!hasAnyRunningTimer() && timerIntervalId !== null) {
       clearInterval(timerIntervalId);
       timerIntervalId = null;
     }
+    renderApplianceSwitcher();
     renderTimerPanel();
     renderHeroAndStatus();
   });
 
   // Care Log view events
+  $("btn-care-scope-one").addEventListener("click", () => {
+    careScope = "one";
+    renderCareView();
+  });
+  $("btn-care-scope-all").addEventListener("click", () => {
+    careScope = "all";
+    renderCareView();
+  });
+
   $("care-note-input").addEventListener("input", (e) => {
     if (editingCareId) return;
     const parsed = analyzeCareNote(e.target.value);
     const catMeta = getCategoryMeta(parsed.category);
-    const currency = state.settings.currency || "USD";
+    const currency = state.globalSettings.currency || "USD";
 
     if (!careManualCategory) {
       $("care-category-input").value = parsed.category;
@@ -1103,8 +1385,18 @@ function bindEvents() {
   });
 
   // Shortcuts view
-  $("sc-type").addEventListener("change", renderShortcutBuilder);
-  $("sc-timer").addEventListener("input", renderShortcutBuilder);
+  const updateShortcutUrlOnly = () => {
+    const app = activeApp();
+    const timerMinutes = Number.parseInt($("sc-timer").value, 10) || 0;
+    const url = buildShortcutUrl(getLiveOrDeployedBaseUrl(), {
+      appliance: app.id,
+      type: $("sc-type").value,
+      timerMinutes
+    });
+    $("shortcut-url-output").textContent = url;
+  };
+  $("sc-type").addEventListener("change", updateShortcutUrlOnly);
+  $("sc-timer").addEventListener("input", updateShortcutUrlOnly);
   $("btn-copy-shortcut-url").addEventListener("click", async () => {
     const url = $("shortcut-url-output").textContent;
     try {
@@ -1117,7 +1409,12 @@ function bindEvents() {
   $("btn-test-shortcut-url").addEventListener("click", () => {
     const type = $("sc-type").value;
     const mins = Number.parseInt($("sc-timer").value, 10) || 0;
-    handleLogWash({ type, timerMinutes: mins > 0 ? mins : null, source: "shortcut" });
+    handleLogWash({
+      applianceId: state.activeAppliance,
+      type,
+      timerMinutes: mins > 0 ? mins : null,
+      source: "shortcut"
+    });
     switchView("home");
   });
 
@@ -1127,6 +1424,7 @@ function bindEvents() {
       updateSettings(state, {
         machineName: $("set-machine-name").value,
         nudgeDays: $("set-nudge-days").value,
+        wattage: $("set-wattage").value,
         thresholds: {
           remind: $("set-remind").value,
           warn: $("set-warn").value,
@@ -1156,7 +1454,7 @@ function bindEvents() {
   $("btn-apply-manual-count").addEventListener("click", () => {
     persist(setManualCount(state, $("set-manual-count").value));
     renderAll();
-    showToast(`Count set to ${state.currentCount}`);
+    showToast(`Count set to ${activeApp().currentCount}`);
   });
 
   $("btn-export-data").addEventListener("click", () => {
@@ -1201,7 +1499,6 @@ function bindEvents() {
     showToast("All app data cleared");
   });
 
-  // Connectivity badge + visibility refresh (keeps timer accurate when phone unlocks)
   const syncNetworkBadge = () => {
     $("offline-pill").hidden = navigator.onLine;
   };

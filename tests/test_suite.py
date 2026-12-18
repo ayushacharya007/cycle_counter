@@ -132,59 +132,60 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
         """
 
         tests = """
-        // 1. Default state & thresholds (40 / 45 / 50)
+        // 1. Default state & thresholds (40 / 45 / 50) - v2 schema
         var s = createDefaultState();
-        assert(s.currentCount === 0, "default count 0");
-        assert(s.settings.thresholds.remind === 40, "default remind 40");
-        assert(s.settings.thresholds.warn === 45, "default warn 45");
-        assert(s.settings.thresholds.overdue === 50, "default overdue 50");
+        var washer = s.appliances.washer;
+        assert(washer.currentCount === 0, "default count 0");
+        assert(washer.settings.thresholds.remind === 40, "default remind 40");
+        assert(washer.settings.thresholds.warn === 45, "default warn 45");
+        assert(washer.settings.thresholds.overdue === 50, "default overdue 50");
 
-        assert(computeCycleStatus(0, s.settings.thresholds).level === "healthy", "0 is healthy");
-        assert(computeCycleStatus(39, s.settings.thresholds).level === "healthy", "39 is healthy");
-        assert(computeCycleStatus(40, s.settings.thresholds).level === "remind", "40 is remind");
-        assert(computeCycleStatus(44, s.settings.thresholds).level === "remind", "44 is remind");
-        assert(computeCycleStatus(45, s.settings.thresholds).level === "warn", "45 is warn");
-        assert(computeCycleStatus(49, s.settings.thresholds).level === "warn", "49 is warn");
-        assert(computeCycleStatus(50, s.settings.thresholds).level === "overdue", "50 is overdue");
-        assert(computeCycleStatus(61, s.settings.thresholds).remainingToOverdue === 0, "61 remaining 0");
+        assert(computeCycleStatus(0, washer.settings.thresholds).level === "healthy", "0 is healthy");
+        assert(computeCycleStatus(39, washer.settings.thresholds).level === "healthy", "39 is healthy");
+        assert(computeCycleStatus(40, washer.settings.thresholds).level === "remind", "40 is remind");
+        assert(computeCycleStatus(44, washer.settings.thresholds).level === "remind", "44 is remind");
+        assert(computeCycleStatus(45, washer.settings.thresholds).level === "warn", "45 is warn");
+        assert(computeCycleStatus(49, washer.settings.thresholds).level === "warn", "49 is warn");
+        assert(computeCycleStatus(50, washer.settings.thresholds).level === "overdue", "50 is overdue");
+        assert(computeCycleStatus(61, washer.settings.thresholds).remainingToOverdue === 0, "61 remaining 0");
 
         // 2. Log, undo, delete, manual adjust
-        s = logWashCycle(s, { type: "Heavy", timestamp: 1000000 });
-        s = logWashCycle(s, { type: "Quick", timestamp: 2000000 });
-        assert(s.currentCount === 2, "count 2 after 2 logs");
-        assert(s.totalLifetimeWashes === 2, "lifetime 2");
-        assert(s.washHistory[0].type === "Quick", "newest first");
+        s = logWashCycle(s, { type: "Heavy", timestamp: 1000000, applianceId: "washer" });
+        s = logWashCycle(s, { type: "Quick", timestamp: 2000000, applianceId: "washer" });
+        assert(s.appliances.washer.currentCount === 2, "count 2 after 2 logs");
+        assert(s.appliances.washer.totalLifetimeWashes === 2, "lifetime 2");
+        assert(s.appliances.washer.washHistory[0].type === "Quick", "newest first");
 
-        s = undoLastWash(s);
-        assert(s.currentCount === 1, "undo brings count to 1");
-        assert(s.washHistory.length === 1, "history len 1");
+        s = undoLastWash(s, "washer");
+        assert(s.appliances.washer.currentCount === 1, "undo brings count to 1");
+        assert(s.appliances.washer.washHistory.length === 1, "history len 1");
 
-        s = deleteWashEntry(s, s.washHistory[0].id);
-        assert(s.currentCount === 0, "delete brings count to 0");
+        s = deleteWashEntry(s, s.appliances.washer.washHistory[0].id, "washer");
+        assert(s.appliances.washer.currentCount === 0, "delete brings count to 0");
 
-        s = setManualCount(s, 46);
-        assert(s.currentCount === 46, "manual count 46");
-        s = undoLastWash(s);
-        assert(s.currentCount === 45, "undo works on manual count too");
+        s = setManualCount(s, 46, "washer");
+        assert(s.appliances.washer.currentCount === 46, "manual count 46");
+        s = undoLastWash(s, "washer");
+        assert(s.appliances.washer.currentCount === 45, "undo works on manual count too");
 
         // 3. Descale recording & reset
-        s = recordDescale(s, { note: "Affresh", timestamp: 3000000 });
-        assert(s.currentCount === 0, "descale resets count to 0");
-        assert(s.descaleHistory.length === 1, "1 descale logged");
-        assert(s.descaleHistory[0].cyclesAtDescale === 45, "cyclesAtDescale 45");
-        assert(s.descaleHistory[0].wasOverdue === false, "45 not overdue");
+        s = recordDescale(s, { note: "Affresh", timestamp: 3000000, applianceId: "washer" });
+        assert(s.appliances.washer.currentCount === 0, "descale resets count to 0");
+        assert(s.appliances.washer.descaleHistory.length === 1, "1 descale logged");
+        assert(s.appliances.washer.descaleHistory[0].cyclesAtDescale === 45, "cyclesAtDescale 45");
+        assert(s.appliances.washer.descaleHistory[0].wasOverdue === false, "45 not overdue");
 
         // 4. Settings validation & custom presets
-        s = updateSettings(s, { thresholds: { remind: 35, warn: 30, overdue: 40 } });
-        assert(s.settings.thresholds.warn >= s.settings.thresholds.remind, "warn >= remind enforced");
-        assert(s.settings.thresholds.overdue >= s.settings.thresholds.warn, "overdue >= warn enforced");
+        s = updateSettings(s, { thresholds: { remind: 35, warn: 30, overdue: 40 } }, "washer");
+        assert(s.appliances.washer.settings.thresholds.warn >= s.appliances.washer.settings.thresholds.remind, "warn >= remind enforced");
+        assert(s.appliances.washer.settings.thresholds.overdue >= s.appliances.washer.settings.thresholds.warn, "overdue >= warn enforced");
 
-        var presetCountBefore = s.settings.presets.length;
-        s = addCustomPreset(s, { minutes: 105, label: "Sanitize" });
-        assert(s.settings.presets.length === presetCountBefore + 1, "custom preset added");
-        var added = s.settings.presets.filter(function(p) { return p.minutes === 105; })[0];
-        s = removePreset(s, added.id);
-        assert(s.settings.presets.length === presetCountBefore, "custom preset removed");
+        var presetCountBefore = s.appliances.washer.settings.presets.length;
+        s = addCustomPreset(s, { minutes: 105, label: "Sanitize" }, "washer");
+        assert(s.appliances.washer.settings.presets.length === presetCountBefore + 1, "custom preset added");
+        var added = s.appliances.washer.settings.presets.filter(function(p) { return p.minutes === 105; })[0];
+        s = removePreset(s, added.id, "washer");
+        assert(s.appliances.washer.settings.presets.length === presetCountBefore, "custom preset removed");
 
         // 5. Shortcut URL build & parse
         var built = buildShortcutUrl("https://ayushacharya007.github.io/cycle_counter/", { type: "Hot", timerMinutes: 75 });
@@ -192,11 +193,11 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
         var parsed = parseShortcutParams("?action=log&type=Hot&timer=75");
         assert(parsed.action === "log" && parsed.type === "Hot" && parsed.timerMinutes === 75, "parsed URL params");
 
-        // 6. Malformed backup normalization
+        // 6. Malformed backup normalization (v1 schema)
         var norm = normalizeState({ currentCount: -5, settings: { theme: "neon", thresholds: { remind: 0 } } });
-        assert(norm.currentCount === 0, "negative count clamped");
-        assert(norm.settings.theme === "system", "invalid theme defaults to system");
-        assert(norm.settings.thresholds.remind === 1, "remind min clamped to 1");
+        assert(norm.appliances.washer.currentCount === 0, "negative count clamped");
+        assert(norm.globalSettings.theme === "system", "invalid theme defaults to system");
+        assert(norm.appliances.washer.settings.thresholds.remind === 1, "remind min clamped to 1");
 
         // 7. Timer lifecycle
         var t0 = 100000000;
@@ -236,32 +237,32 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
         assert(a5.category === "deep_clean" && a5.isFree && a5.amount === 0, "ignored cycle count number");
 
         var cs = createDefaultState();
-        cs = logWashCycle(cs, { type: "Normal", timestamp: t0 });
-        cs = logWashCycle(cs, { type: "Heavy", timestamp: t0 + 1000 });
+        cs = logWashCycle(cs, { type: "Normal", timestamp: t0, applianceId: "washer" });
+        cs = logWashCycle(cs, { type: "Heavy", timestamp: t0 + 1000, applianceId: "washer" });
         cs = addCareLog(cs, {
           timestamp: t0 + 2000,
           category: "part",
           note: "Replaced drain hose $40",
           isFree: false,
           cost: 40
-        });
+        }, "washer");
         cs = addCareLog(cs, {
           timestamp: t0 + 3000,
           category: "deep_clean",
           note: "Cleaned drain pump coin trap & filter free",
           isFree: true,
           cost: 0
-        });
-        assert(cs.careLogs.length === 2, "2 care logs saved");
+        }, "washer");
+        assert(cs.appliances.washer.careLogs.length === 2, "2 care logs saved");
 
-        var editedId = cs.careLogs[0].id;
-        cs = updateCareLog(cs, editedId, { cost: 10, isFree: false });
-        assert(cs.careLogs[0].cost === 10 && !cs.careLogs[0].isFree, "care log updated");
+        var editedId = cs.appliances.washer.careLogs[0].id;
+        cs = updateCareLog(cs, editedId, { cost: 10, isFree: false }, "washer");
+        assert(cs.appliances.washer.careLogs[0].cost === 10 && !cs.appliances.washer.careLogs[0].isFree, "care log updated");
 
-        cs = recordDescale(cs, { note: "Citric acid", timestamp: t0 + 4000, logToCare: true, isFree: false, cost: 5 });
-        assert(cs.careLogs.length === 3, "descale logged to care timeline");
+        cs = recordDescale(cs, { note: "Citric acid", timestamp: t0 + 4000, logToCare: true, isFree: false, cost: 5, applianceId: "washer" });
+        assert(cs.appliances.washer.careLogs.length === 3, "descale logged to care timeline");
 
-        var insights = buildCareInsights(cs, t0 + 5000);
+        var insights = buildCareInsights(cs.appliances.washer, { now: t0 + 5000, kind: "washer" });
         assert(insights.totalSpent === 55, "total spent 40+10+5 = 55");
         assert(insights.paidCount === 3 && insights.freeCount === 0, "paid/free counts accurate");
         assert(insights.topSpendCategory.id === "part", "part is top spend category");
@@ -270,8 +271,8 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
         var filterCheck = insights.routineStatus.filter(function(r) { return r.id === "filter_clean"; })[0];
         assert(filterCheck.isDue === false, "filter clean marked good");
 
-        cs = deleteCareLog(cs, editedId);
-        assert(cs.careLogs.length === 2, "care log deleted");
+        cs = deleteCareLog(cs, editedId, "washer");
+        assert(cs.appliances.washer.careLogs.length === 2, "care log deleted");
 
         JSON.stringify({ passed: true });
         """

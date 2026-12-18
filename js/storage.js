@@ -1,20 +1,76 @@
 /**
- * CycleCare state, persistence, threshold evaluation, and URL action helpers.
+ * CycleCare multi-appliance state, v1->v2 migration, persistence, threshold evaluation, and URL action helpers.
  * Pure functions are exported so they can be tested without a browser DOM.
  */
 
 import { CARE_CATEGORIES, CURRENCIES } from "./care.js";
 
 export const STORAGE_KEY = "cyclecare.state.v1";
-export const VALID_CYCLE_TYPES = ["Normal", "Quick", "Heavy", "Delicate", "Hot", "Eco"];
 export const DEFAULT_FALLBACK_URL = "https://ayushacharya007.github.io/cycle_counter/";
 
-export const DEFAULT_PRESETS = [
-  { id: "p30", minutes: 30, label: "Quick" },
-  { id: "p45", minutes: 45, label: "Normal" },
-  { id: "p60", minutes: 60, label: "Deep" },
-  { id: "p90", minutes: 90, label: "Heavy" }
-];
+export const APPLIANCE_CONFIGS = {
+  washer: {
+    id: "washer",
+    kind: "washer",
+    defaultName: "My Washer",
+    shortLabel: "Washer",
+    unitSingular: "cycle",
+    unitPlural: "cycles",
+    runVerb: "Wash",
+    logCta: "Log Wash Cycle",
+    serviceVerb: "Descale",
+    servicePast: "Descaled",
+    serviceButton: "Mark Descaled",
+    timerTitle: "Wash Timer",
+    timerSubtitle: "Track different cycle durations",
+    autoTimerHint: "Auto-start",
+    sessionTypes: ["Normal", "Quick", "Heavy", "Delicate", "Hot", "Eco"],
+    defaultType: "Normal",
+    defaultPresetMinutes: 45,
+    defaultAutoStartTimer: false,
+    defaultNudgeDays: 7,
+    defaultWattage: 0,
+    defaultThresholds: { remind: 40, warn: 45, overdue: 50 },
+    defaultPresets: [
+      { id: "p30", minutes: 30, label: "Quick" },
+      { id: "p45", minutes: 45, label: "Normal" },
+      { id: "p60", minutes: 60, label: "Deep" },
+      { id: "p90", minutes: 90, label: "Heavy" }
+    ]
+  },
+  geyser: {
+    id: "geyser",
+    kind: "geyser",
+    defaultName: "My Geyser",
+    shortLabel: "Geyser",
+    unitSingular: "session",
+    unitPlural: "sessions",
+    runVerb: "Heat",
+    logCta: "Log Geyser ON",
+    serviceVerb: "Anode Check",
+    servicePast: "Anode Replaced",
+    serviceButton: "Mark Anode Done",
+    timerTitle: "Turn-Off Timer",
+    timerSubtitle: "Avoid leaving the geyser switched on",
+    autoTimerHint: "Auto-timer",
+    sessionTypes: null,
+    defaultType: null,
+    defaultPresetMinutes: 15,
+    defaultAutoStartTimer: true,
+    defaultNudgeDays: 14,
+    defaultWattage: 2000,
+    defaultThresholds: { remind: 365, warn: 730, overdue: 1095 },
+    defaultPresets: [
+      { id: "g10", minutes: 10, label: "Quick" },
+      { id: "g15", minutes: 15, label: "Shower" },
+      { id: "g20", minutes: 20, label: "Warm" },
+      { id: "g30", minutes: 30, label: "Full Tank" }
+    ]
+  }
+};
+
+export const VALID_CYCLE_TYPES = APPLIANCE_CONFIGS.washer.sessionTypes;
+export const DEFAULT_PRESETS = APPLIANCE_CONFIGS.washer.defaultPresets;
 
 function createId(prefix = "id") {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -26,9 +82,16 @@ function clampInt(val, min, max, fallback) {
   return Math.min(max, Math.max(min, num));
 }
 
-export function createDefaultState() {
+export function getApplianceConfig(kind = "washer") {
+  return APPLIANCE_CONFIGS[kind] || APPLIANCE_CONFIGS.washer;
+}
+
+export function createDefaultAppliance(kind = "washer") {
+  const cfg = getApplianceConfig(kind);
   return {
-    version: 1,
+    id: cfg.id,
+    kind: cfg.kind,
+    machineName: cfg.defaultName,
     currentCount: 0,
     totalLifetimeWashes: 0,
     lastWashAt: null,
@@ -36,9 +99,9 @@ export function createDefaultState() {
     washHistory: [],
     descaleHistory: [],
     careLogs: [],
-    selectedType: "Normal",
-    selectedPresetMinutes: 45,
-    autoStartTimer: false,
+    selectedType: cfg.defaultType,
+    selectedPresetMinutes: cfg.defaultPresetMinutes,
+    autoStartTimer: cfg.defaultAutoStartTimer,
     timer: {
       status: "idle",
       durationSec: 0,
@@ -47,30 +110,40 @@ export function createDefaultState() {
       label: ""
     },
     settings: {
-      machineName: "My Washer",
-      theme: "system",
-      currency: "USD",
-      soundEnabled: true,
-      nudgeDays: 7,
-      thresholds: {
-        remind: 40,
-        warn: 45,
-        overdue: 50
-      },
-      presets: DEFAULT_PRESETS.map((p) => ({ ...p }))
+      nudgeDays: cfg.defaultNudgeDays,
+      wattage: cfg.defaultWattage,
+      thresholds: { ...cfg.defaultThresholds },
+      presets: cfg.defaultPresets.map((p) => ({ ...p }))
     }
   };
 }
 
-export function normalizeThresholds(raw) {
-  const remind = clampInt(raw?.remind, 1, 498, 40);
-  const warn = clampInt(raw?.warn, remind, 499, Math.max(remind, 45));
-  const overdue = clampInt(raw?.overdue, warn, 500, Math.max(warn, 50));
+export function createDefaultState() {
+  return {
+    version: 2,
+    activeAppliance: "washer",
+    globalSettings: {
+      theme: "system",
+      currency: "USD",
+      soundEnabled: true
+    },
+    appliances: {
+      washer: createDefaultAppliance("washer"),
+      geyser: createDefaultAppliance("geyser")
+    }
+  };
+}
+
+export function normalizeThresholds(raw, defaults = { remind: 40, warn: 45, overdue: 50 }) {
+  const remind = clampInt(raw?.remind, 1, 998, defaults.remind);
+  const warn = clampInt(raw?.warn, remind, 999, Math.max(remind, defaults.warn));
+  const overdue = clampInt(raw?.overdue, warn, 1000, Math.max(warn, defaults.overdue));
   return { remind, warn, overdue };
 }
 
-export function normalizeState(raw) {
-  const base = createDefaultState();
+function normalizeAppliance(raw, kind) {
+  const cfg = getApplianceConfig(kind);
+  const base = createDefaultAppliance(kind);
   if (!raw || typeof raw !== "object") return base;
 
   const currentCount = clampInt(raw.currentCount, 0, 9999, 0);
@@ -84,9 +157,13 @@ export function normalizeState(raw) {
         .filter((item) => item && typeof item.timestamp === "number")
         .slice(0, 500)
         .map((item) => ({
-          id: typeof item.id === "string" ? item.id : createId("wash"),
-          type: VALID_CYCLE_TYPES.includes(item.type) ? item.type : "Normal",
-          timestamp: item.timestamp
+          id: typeof item.id === "string" ? item.id : createId("run"),
+          type: cfg.sessionTypes.includes(item.type) ? item.type : cfg.defaultType,
+          timestamp: item.timestamp,
+          durationMinutes:
+            typeof item.durationMinutes === "number" && item.durationMinutes > 0
+              ? clampInt(item.durationMinutes, 1, 720, cfg.defaultPresetMinutes)
+              : null
         }))
     : [];
 
@@ -95,7 +172,7 @@ export function normalizeState(raw) {
         .filter((item) => item && typeof item.timestamp === "number")
         .slice(0, 200)
         .map((item) => ({
-          id: typeof item.id === "string" ? item.id : createId("descale"),
+          id: typeof item.id === "string" ? item.id : createId("svc"),
           cyclesAtDescale: clampInt(item.cyclesAtDescale, 0, 9999, 0),
           timestamp: item.timestamp,
           note: typeof item.note === "string" ? item.note.slice(0, 80) : "",
@@ -133,24 +210,24 @@ export function normalizeState(raw) {
         .sort((a, b) => b.timestamp - a.timestamp)
     : [];
 
-  const rawCurrency = raw.settings?.currency;
-  const currency = rawCurrency && CURRENCIES[rawCurrency] ? rawCurrency : "USD";
-
   const rawPresets = Array.isArray(raw.settings?.presets) ? raw.settings.presets : base.settings.presets;
   const presets = rawPresets
     .filter((p) => p && Number.isFinite(Number(p.minutes)))
     .slice(0, 12)
     .map((p) => ({
       id: typeof p.id === "string" ? p.id : createId("preset"),
-      minutes: clampInt(p.minutes, 1, 720, 45),
+      minutes: clampInt(p.minutes, 1, 720, cfg.defaultPresetMinutes),
       label: typeof p.label === "string" ? p.label.trim().slice(0, 20) : ""
     }));
 
-  const rawTheme = raw.settings?.theme;
-  const theme = ["system", "light", "dark"].includes(rawTheme) ? rawTheme : "system";
+  const rawName = raw.machineName ?? raw.settings?.machineName;
+  const machineName =
+    typeof rawName === "string" && rawName.trim() ? rawName.trim().slice(0, 32) : cfg.defaultName;
 
   return {
-    version: 1,
+    id: cfg.id,
+    kind: cfg.kind,
+    machineName,
     currentCount,
     totalLifetimeWashes,
     lastWashAt: typeof raw.lastWashAt === "number" ? raw.lastWashAt : washHistory[0]?.timestamp ?? null,
@@ -159,9 +236,10 @@ export function normalizeState(raw) {
     washHistory,
     descaleHistory,
     careLogs,
-    selectedType: VALID_CYCLE_TYPES.includes(raw.selectedType) ? raw.selectedType : "Normal",
-    selectedPresetMinutes: clampInt(raw.selectedPresetMinutes, 1, 720, 45),
-    autoStartTimer: Boolean(raw.autoStartTimer),
+    selectedType: cfg.sessionTypes.includes(raw.selectedType) ? raw.selectedType : cfg.defaultType,
+    selectedPresetMinutes: clampInt(raw.selectedPresetMinutes, 1, 720, cfg.defaultPresetMinutes),
+    autoStartTimer:
+      raw.autoStartTimer !== undefined ? Boolean(raw.autoStartTimer) : cfg.defaultAutoStartTimer,
     timer: {
       status: ["idle", "running", "paused", "completed"].includes(raw.timer?.status)
         ? raw.timer.status
@@ -172,16 +250,53 @@ export function normalizeState(raw) {
       label: typeof raw.timer?.label === "string" ? raw.timer.label.slice(0, 24) : ""
     },
     settings: {
-      machineName:
-        typeof raw.settings?.machineName === "string" && raw.settings.machineName.trim()
-          ? raw.settings.machineName.trim().slice(0, 32)
-          : "My Washer",
-      theme,
-      currency,
-      soundEnabled: raw.settings?.soundEnabled !== undefined ? Boolean(raw.settings.soundEnabled) : true,
-      nudgeDays: clampInt(raw.settings?.nudgeDays, 0, 90, 7),
-      thresholds: normalizeThresholds(raw.settings?.thresholds),
+      nudgeDays: clampInt(raw.settings?.nudgeDays, 0, 90, cfg.defaultNudgeDays),
+      wattage: clampInt(raw.settings?.wattage, 0, 15000, cfg.defaultWattage),
+      thresholds: normalizeThresholds(raw.settings?.thresholds, cfg.defaultThresholds),
       presets: presets.length > 0 ? presets : base.settings.presets
+    }
+  };
+}
+
+export function normalizeState(raw) {
+  const base = createDefaultState();
+  if (!raw || typeof raw !== "object") return base;
+
+  // Seamless v1 -> v2 migration for existing deployed users
+  if (!raw.appliances) {
+    const rawTheme = raw.settings?.theme;
+    const rawCurrency = raw.settings?.currency;
+    return {
+      version: 2,
+      activeAppliance: "washer",
+      globalSettings: {
+        theme: ["system", "light", "dark"].includes(rawTheme) ? rawTheme : "system",
+        currency: rawCurrency && CURRENCIES[rawCurrency] ? rawCurrency : "USD",
+        soundEnabled: raw.settings?.soundEnabled !== undefined ? Boolean(raw.settings.soundEnabled) : true
+      },
+      appliances: {
+        washer: normalizeAppliance(raw, "washer"),
+        geyser: createDefaultAppliance("geyser")
+      }
+    };
+  }
+
+  const rawTheme = raw.globalSettings?.theme;
+  const rawCurrency = raw.globalSettings?.currency;
+  const activeAppliance = raw.activeAppliance === "geyser" ? "geyser" : "washer";
+
+  return {
+    version: 2,
+    activeAppliance,
+    globalSettings: {
+      theme: ["system", "light", "dark"].includes(rawTheme) ? rawTheme : "system",
+      currency: rawCurrency && CURRENCIES[rawCurrency] ? rawCurrency : "USD",
+      soundEnabled:
+        raw.globalSettings?.soundEnabled !== undefined ? Boolean(raw.globalSettings.soundEnabled) : true
+    },
+    appliances: {
+      washer: normalizeAppliance(raw.appliances?.washer, "washer"),
+      geyser: normalizeAppliance(raw.appliances?.geyser, "geyser")
     }
   };
 }
@@ -205,17 +320,43 @@ export function saveState(state, storageImpl = globalThis.localStorage) {
   }
 }
 
-export function computeCycleStatus(count, thresholds) {
-  const { remind, warn, overdue } = normalizeThresholds(thresholds);
+export function getActiveAppliance(state, applianceId = state?.activeAppliance) {
+  const id = applianceId === "geyser" ? "geyser" : "washer";
+  return state.appliances[id];
+}
+
+export function updateAppliance(state, applianceId, updater) {
+  const id = applianceId === "geyser" ? "geyser" : "washer";
+  const current = state.appliances[id];
+  const nextAppliance = updater(current, getApplianceConfig(id));
+  return {
+    ...state,
+    appliances: {
+      ...state.appliances,
+      [id]: nextAppliance
+    }
+  };
+}
+
+export function switchAppliance(state, applianceId) {
+  const id = applianceId === "geyser" ? "geyser" : "washer";
+  if (state.activeAppliance === id) return state;
+  return { ...state, activeAppliance: id };
+}
+
+export function computeCycleStatus(count, thresholds, kind = "washer") {
+  const cfg = getApplianceConfig(kind);
+  const { remind, warn, overdue } = normalizeThresholds(thresholds, cfg.defaultThresholds);
   const safeCount = Math.max(0, Number(count) || 0);
   const progressRatio = overdue > 0 ? Math.min(1, safeCount / overdue) : 1;
   const remainingToOverdue = Math.max(0, overdue - safeCount);
+  const svcName = cfg.serviceVerb.toLowerCase();
 
   if (safeCount >= overdue) {
     return {
       level: "overdue",
       label: `Overdue · ${overdue}+`,
-      description: `Descale overdue (${safeCount}/${overdue} cycles). Run a tub clean cycle and reset.`,
+      description: `${cfg.serviceVerb} overdue (${safeCount}/${overdue} ${cfg.unitPlural}). Clean tank/drum and reset.`,
       progressRatio,
       remainingToOverdue: 0
     };
@@ -224,7 +365,7 @@ export function computeCycleStatus(count, thresholds) {
     return {
       level: "warn",
       label: `Warning · ${warn}+`,
-      description: `Descale soon—only ${remainingToOverdue} cycle${remainingToOverdue === 1 ? "" : "s"} until ${overdue}.`,
+      description: `${cfg.serviceVerb} soon—only ${remainingToOverdue} ${remainingToOverdue === 1 ? cfg.unitSingular : cfg.unitPlural} until ${overdue}.`,
       progressRatio,
       remainingToOverdue
     };
@@ -233,7 +374,7 @@ export function computeCycleStatus(count, thresholds) {
     return {
       level: "remind",
       label: `Reminder · ${remind}+`,
-      description: `Approaching descale window (${safeCount}/${overdue}). Plan a clean cycle soon.`,
+      description: `Approaching ${svcName} window (${safeCount}/${overdue}). Plan maintenance soon.`,
       progressRatio,
       remainingToOverdue
     };
@@ -241,87 +382,211 @@ export function computeCycleStatus(count, thresholds) {
   return {
     level: "healthy",
     label: "Healthy",
-    description: `${remainingToOverdue} cycle${remainingToOverdue === 1 ? "" : "s"} until ${overdue}-cycle limit.`,
+    description: `${remainingToOverdue} ${remainingToOverdue === 1 ? cfg.unitSingular : cfg.unitPlural} until ${overdue}-${cfg.unitSingular} limit.`,
     progressRatio,
     remainingToOverdue
   };
 }
 
-export function logWashCycle(state, { type = state.selectedType, timestamp = Date.now() } = {}) {
-  const cycleType = VALID_CYCLE_TYPES.includes(type) ? type : "Normal";
-  const entry = {
-    id: createId("wash"),
-    type: cycleType,
-    timestamp
-  };
-  return {
-    ...state,
-    currentCount: state.currentCount + 1,
-    totalLifetimeWashes: state.totalLifetimeWashes + 1,
-    lastWashAt: timestamp,
-    selectedType: cycleType,
-    washHistory: [entry, ...state.washHistory].slice(0, 500)
-  };
+export function logWashCycle(
+  state,
+  { type, timestamp = Date.now(), applianceId = state.activeAppliance, durationMinutes = null } = {}
+) {
+  return updateAppliance(state, applianceId, (app, cfg) => {
+    const chosenType = type ?? app.selectedType;
+    const cycleType = cfg.sessionTypes.includes(chosenType) ? chosenType : cfg.defaultType;
+    const parsedDur =
+      typeof durationMinutes === "number" && durationMinutes > 0
+        ? clampInt(durationMinutes, 1, 720, app.selectedPresetMinutes)
+        : null;
+    const entry = {
+      id: createId("run"),
+      type: cycleType,
+      timestamp,
+      durationMinutes: parsedDur
+    };
+    return {
+      ...app,
+      currentCount: app.currentCount + 1,
+      totalLifetimeWashes: app.totalLifetimeWashes + 1,
+      lastWashAt: timestamp,
+      selectedType: cycleType,
+      washHistory: [entry, ...app.washHistory].slice(0, 500)
+    };
+  });
 }
 
-export function undoLastWash(state) {
-  if (state.currentCount <= 0 && state.washHistory.length === 0) {
-    return state;
-  }
-  const nextHistory = state.washHistory.slice(1);
-  return {
-    ...state,
-    currentCount: Math.max(0, state.currentCount - 1),
-    totalLifetimeWashes: Math.max(0, state.totalLifetimeWashes - 1),
-    lastWashAt: nextHistory[0]?.timestamp ?? null,
-    washHistory: nextHistory
-  };
+export function undoLastWash(state, applianceId = state.activeAppliance) {
+  return updateAppliance(state, applianceId, (app) => {
+    if (app.currentCount <= 0 && app.washHistory.length === 0) return app;
+    const nextHistory = app.washHistory.slice(1);
+    return {
+      ...app,
+      currentCount: Math.max(0, app.currentCount - 1),
+      totalLifetimeWashes: Math.max(0, app.totalLifetimeWashes - 1),
+      lastWashAt: nextHistory[0]?.timestamp ?? null,
+      washHistory: nextHistory
+    };
+  });
 }
 
-export function deleteWashEntry(state, id) {
-  const index = state.washHistory.findIndex((item) => item.id === id);
-  if (index === -1) return state;
-  const nextHistory = state.washHistory.filter((item) => item.id !== id);
-  return {
-    ...state,
-    currentCount: Math.max(0, state.currentCount - 1),
-    totalLifetimeWashes: Math.max(0, state.totalLifetimeWashes - 1),
-    lastWashAt: nextHistory[0]?.timestamp ?? null,
-    washHistory: nextHistory
-  };
+export function deleteWashEntry(state, id, applianceId = state.activeAppliance) {
+  return updateAppliance(state, applianceId, (app) => {
+    const index = app.washHistory.findIndex((item) => item.id === id);
+    if (index === -1) return app;
+    const nextHistory = app.washHistory.filter((item) => item.id !== id);
+    return {
+      ...app,
+      currentCount: Math.max(0, app.currentCount - 1),
+      totalLifetimeWashes: Math.max(0, app.totalLifetimeWashes - 1),
+      lastWashAt: nextHistory[0]?.timestamp ?? null,
+      washHistory: nextHistory
+    };
+  });
 }
 
 export function recordDescale(
   state,
-  { note = "", timestamp = Date.now(), logToCare = false, isFree = true, cost = 0 } = {}
+  { note = "", timestamp = Date.now(), logToCare = false, isFree = true, cost = 0, applianceId = state.activeAppliance } = {}
 ) {
   const cleanNote = String(note || "").trim().slice(0, 80);
-  const entry = {
-    id: createId("descale"),
-    cyclesAtDescale: state.currentCount,
-    timestamp,
-    note: cleanNote,
-    wasOverdue: state.currentCount >= state.settings.thresholds.overdue
-  };
-  let nextState = {
-    ...state,
-    currentCount: 0,
-    lastDescaleAt: timestamp,
-    descaleHistory: [entry, ...state.descaleHistory].slice(0, 200)
-  };
-  if (logToCare) {
-    nextState = addCareLog(nextState, {
+  let nextState = updateAppliance(state, applianceId, (app) => {
+    const entry = {
+      id: createId("svc"),
+      cyclesAtDescale: app.currentCount,
       timestamp,
-      category: "deep_clean",
-      title: `Descaled drum (${state.currentCount} cycles)`,
-      note: cleanNote || "Completed machine descale & counter reset",
-      isFree,
-      cost,
-      cyclesAtEvent: state.currentCount,
-      tags: isFree ? ["Free"] : []
-    });
+      note: cleanNote,
+      wasOverdue: app.currentCount >= app.settings.thresholds.overdue
+    };
+    return {
+      ...app,
+      currentCount: 0,
+      lastDescaleAt: timestamp,
+      descaleHistory: [entry, ...app.descaleHistory].slice(0, 200)
+    };
+  });
+
+  if (logToCare) {
+    const appBefore = getActiveAppliance(state, applianceId);
+    const cfg = getApplianceConfig(applianceId);
+    nextState = addCareLog(
+      nextState,
+      {
+        timestamp,
+        category: "deep_clean",
+        title: `${cfg.servicePast} (${appBefore.currentCount} ${cfg.unitPlural})`,
+        note: cleanNote || `Completed ${cfg.serviceVerb.toLowerCase()} & counter reset`,
+        isFree,
+        cost,
+        cyclesAtEvent: appBefore.currentCount,
+        tags: isFree ? ["Free"] : []
+      },
+      applianceId
+    );
   }
   return nextState;
+}
+
+export function setManualCount(state, count, applianceId = state.activeAppliance) {
+  return updateAppliance(state, applianceId, (app) => {
+    const nextCount = clampInt(count, 0, 999, app.currentCount);
+    const delta = nextCount - app.currentCount;
+    return {
+      ...app,
+      currentCount: nextCount,
+      totalLifetimeWashes: Math.max(nextCount, app.totalLifetimeWashes + delta)
+    };
+  });
+}
+
+export function updateSettings(state, partial, applianceId = state.activeAppliance) {
+  const g = state.globalSettings;
+  const nextGlobal = {
+    theme: ["system", "light", "dark"].includes(partial.theme) ? partial.theme : g.theme,
+    currency: partial.currency && CURRENCIES[partial.currency] ? partial.currency : g.currency,
+    soundEnabled: partial.soundEnabled !== undefined ? Boolean(partial.soundEnabled) : g.soundEnabled
+  };
+
+  let nextState = { ...state, globalSettings: nextGlobal };
+
+  const touchesApp =
+    partial.machineName !== undefined ||
+    partial.thresholds !== undefined ||
+    partial.nudgeDays !== undefined ||
+    partial.wattage !== undefined;
+
+  if (touchesApp) {
+    nextState = updateAppliance(nextState, applianceId, (app, cfg) => {
+      const nextThresholds = partial.thresholds
+        ? normalizeThresholds(partial.thresholds, cfg.defaultThresholds)
+        : app.settings.thresholds;
+      const machineName =
+        typeof partial.machineName === "string" && partial.machineName.trim()
+          ? partial.machineName.trim().slice(0, 32)
+          : app.machineName;
+      const nudgeDays =
+        partial.nudgeDays !== undefined
+          ? clampInt(partial.nudgeDays, 0, 90, app.settings.nudgeDays)
+          : app.settings.nudgeDays;
+      const wattage =
+        partial.wattage !== undefined
+          ? clampInt(partial.wattage, 0, 15000, app.settings.wattage)
+          : app.settings.wattage;
+
+      return {
+        ...app,
+        machineName,
+        settings: {
+          ...app.settings,
+          nudgeDays,
+          wattage,
+          thresholds: nextThresholds
+        }
+      };
+    });
+  }
+
+  return nextState;
+}
+
+export function addCustomPreset(state, { minutes, label = "" }, applianceId = state.activeAppliance) {
+  return updateAppliance(state, applianceId, (app) => {
+    const safeMinutes = clampInt(minutes, 1, 720, app.selectedPresetMinutes);
+    const cleanLabel = String(label || "").trim().slice(0, 20);
+    const exists = app.settings.presets.some(
+      (p) => p.minutes === safeMinutes && p.label.toLowerCase() === cleanLabel.toLowerCase()
+    );
+    if (exists) return app;
+
+    const nextPresets = [
+      ...app.settings.presets,
+      { id: createId("preset"), minutes: safeMinutes, label: cleanLabel }
+    ]
+      .sort((a, b) => a.minutes - b.minutes)
+      .slice(0, 12);
+
+    return {
+      ...app,
+      selectedPresetMinutes: safeMinutes,
+      settings: {
+        ...app.settings,
+        presets: nextPresets
+      }
+    };
+  });
+}
+
+export function removePreset(state, id, applianceId = state.activeAppliance) {
+  return updateAppliance(state, applianceId, (app) => {
+    if (app.settings.presets.length <= 1) return app;
+    return {
+      ...app,
+      settings: {
+        ...app.settings,
+        presets: app.settings.presets.filter((p) => p.id !== id)
+      }
+    };
+  });
 }
 
 export function addCareLog(
@@ -333,212 +598,162 @@ export function addCareLog(
     note = "",
     isFree = true,
     cost = 0,
-    cyclesAtEvent = state.currentCount,
+    cyclesAtEvent,
     tags = []
-  } = {}
+  } = {},
+  applianceId = state.activeAppliance
 ) {
-  const validIds = CARE_CATEGORIES.map((c) => c.id);
-  const safeCat = validIds.includes(category) ? category : "other";
-  const parsedCost = Number.parseFloat(cost);
-  const cleanCost =
-    !isFree && Number.isFinite(parsedCost) && parsedCost > 0
-      ? Math.min(1000000, Math.round(parsedCost * 100) / 100)
-      : 0;
-  const cleanNote = String(note || "").trim().slice(0, 280);
-  const cleanTitle =
-    String(title || "").trim().slice(0, 60) ||
-    cleanNote.slice(0, 48) ||
-    (CARE_CATEGORIES.find((c) => c.id === safeCat)?.label ?? "Care Note");
+  return updateAppliance(state, applianceId, (app) => {
+    const validIds = CARE_CATEGORIES.map((c) => c.id);
+    const safeCat = validIds.includes(category) ? category : "other";
+    const parsedCost = Number.parseFloat(cost);
+    const cleanCost =
+      !isFree && Number.isFinite(parsedCost) && parsedCost > 0
+        ? Math.min(1000000, Math.round(parsedCost * 100) / 100)
+        : 0;
+    const cleanNote = String(note || "").trim().slice(0, 280);
+    const cleanTitle =
+      String(title || "").trim().slice(0, 60) ||
+      cleanNote.slice(0, 48) ||
+      (CARE_CATEGORIES.find((c) => c.id === safeCat)?.label ?? "Care Note");
 
-  const entry = {
-    id: createId("care"),
-    timestamp: typeof timestamp === "number" ? timestamp : Date.now(),
-    category: safeCat,
-    title: cleanTitle,
-    note: cleanNote,
-    isFree: Boolean(isFree) || cleanCost === 0,
-    cost: cleanCost,
-    cyclesAtEvent:
-      typeof cyclesAtEvent === "number" ? clampInt(cyclesAtEvent, 0, 9999, state.currentCount) : null,
-    tags: Array.isArray(tags) ? tags.filter((t) => typeof t === "string").slice(0, 5) : []
-  };
+    const eventCycles =
+      cyclesAtEvent === undefined
+        ? app.currentCount
+        : typeof cyclesAtEvent === "number"
+          ? clampInt(cyclesAtEvent, 0, 9999, app.currentCount)
+          : null;
 
-  const nextLogs = [entry, ...(state.careLogs || [])]
-    .sort((a, b) => b.timestamp - a.timestamp)
-    .slice(0, 400);
+    const entry = {
+      id: createId("care"),
+      timestamp: typeof timestamp === "number" ? timestamp : Date.now(),
+      category: safeCat,
+      title: cleanTitle,
+      note: cleanNote,
+      isFree: Boolean(isFree) || cleanCost === 0,
+      cost: cleanCost,
+      cyclesAtEvent: eventCycles,
+      tags: Array.isArray(tags) ? tags.filter((t) => typeof t === "string").slice(0, 5) : []
+    };
 
-  return {
-    ...state,
-    careLogs: nextLogs
-  };
+    const nextLogs = [entry, ...(app.careLogs || [])]
+      .sort((a, b) => b.timestamp - a.timestamp)
+      .slice(0, 400);
+
+    return {
+      ...app,
+      careLogs: nextLogs
+    };
+  });
 }
 
-export function updateCareLog(state, id, patch) {
-  const list = state.careLogs || [];
-  const exists = list.some((item) => item.id === id);
-  if (!exists) return state;
+export function updateCareLog(state, id, patch, applianceId = state.activeAppliance) {
+  return updateAppliance(state, applianceId, (app) => {
+    const list = app.careLogs || [];
+    if (!list.some((item) => item.id === id)) return app;
 
-  const validIds = CARE_CATEGORIES.map((c) => c.id);
-  const nextLogs = list
-    .map((item) => {
-      if (item.id !== id) return item;
-      const nextIsFree = patch.isFree !== undefined ? Boolean(patch.isFree) : item.isFree;
-      const rawCost = patch.cost !== undefined ? Number.parseFloat(patch.cost) : item.cost;
-      const cleanCost =
-        !nextIsFree && Number.isFinite(rawCost) && rawCost > 0
-          ? Math.min(1000000, Math.round(rawCost * 100) / 100)
-          : 0;
-      return {
-        ...item,
-        timestamp: typeof patch.timestamp === "number" ? patch.timestamp : item.timestamp,
-        category: validIds.includes(patch.category) ? patch.category : item.category,
-        title:
-          typeof patch.title === "string" && patch.title.trim()
-            ? patch.title.trim().slice(0, 60)
-            : item.title,
-        note: typeof patch.note === "string" ? patch.note.trim().slice(0, 280) : item.note,
-        isFree: nextIsFree || cleanCost === 0,
-        cost: cleanCost,
-        tags: Array.isArray(patch.tags) ? patch.tags.slice(0, 5) : item.tags
-      };
-    })
-    .sort((a, b) => b.timestamp - a.timestamp);
+    const validIds = CARE_CATEGORIES.map((c) => c.id);
+    const nextLogs = list
+      .map((item) => {
+        if (item.id !== id) return item;
+        const nextIsFree = patch.isFree !== undefined ? Boolean(patch.isFree) : item.isFree;
+        const rawCost = patch.cost !== undefined ? Number.parseFloat(patch.cost) : item.cost;
+        const cleanCost =
+          !nextIsFree && Number.isFinite(rawCost) && rawCost > 0
+            ? Math.min(1000000, Math.round(rawCost * 100) / 100)
+            : 0;
+        return {
+          ...item,
+          timestamp: typeof patch.timestamp === "number" ? patch.timestamp : item.timestamp,
+          category: validIds.includes(patch.category) ? patch.category : item.category,
+          title:
+            typeof patch.title === "string" && patch.title.trim()
+              ? patch.title.trim().slice(0, 60)
+              : item.title,
+          note: typeof patch.note === "string" ? patch.note.trim().slice(0, 280) : item.note,
+          isFree: nextIsFree || cleanCost === 0,
+          cost: cleanCost,
+          tags: Array.isArray(patch.tags) ? patch.tags.slice(0, 5) : item.tags
+        };
+      })
+      .sort((a, b) => b.timestamp - a.timestamp);
 
-  return {
-    ...state,
-    careLogs: nextLogs
-  };
+    return {
+      ...app,
+      careLogs: nextLogs
+    };
+  });
 }
 
-export function deleteCareLog(state, id) {
-  const nextLogs = (state.careLogs || []).filter((item) => item.id !== id);
-  return {
-    ...state,
-    careLogs: nextLogs
-  };
+export function deleteCareLog(state, id, applianceId = state.activeAppliance) {
+  return updateAppliance(state, applianceId, (app) => ({
+    ...app,
+    careLogs: (app.careLogs || []).filter((item) => item.id !== id)
+  }));
 }
 
-export function setManualCount(state, count) {
-  const nextCount = clampInt(count, 0, 999, state.currentCount);
-  const delta = nextCount - state.currentCount;
-  return {
-    ...state,
-    currentCount: nextCount,
-    totalLifetimeWashes: Math.max(nextCount, state.totalLifetimeWashes + delta)
-  };
-}
-
-export function updateSettings(state, partial) {
-  const current = state.settings;
-  const nextThresholds = partial.thresholds
-    ? normalizeThresholds(partial.thresholds)
-    : current.thresholds;
-  const machineName =
-    typeof partial.machineName === "string" && partial.machineName.trim()
-      ? partial.machineName.trim().slice(0, 32)
-      : current.machineName;
-  const theme = ["system", "light", "dark"].includes(partial.theme) ? partial.theme : current.theme;
-  const currency = partial.currency && CURRENCIES[partial.currency] ? partial.currency : current.currency;
-  const soundEnabled =
-    partial.soundEnabled !== undefined ? Boolean(partial.soundEnabled) : current.soundEnabled;
-  const nudgeDays =
-    partial.nudgeDays !== undefined ? clampInt(partial.nudgeDays, 0, 90, current.nudgeDays) : current.nudgeDays;
-
-  return {
-    ...state,
-    settings: {
-      ...current,
-      machineName,
-      theme,
-      currency,
-      soundEnabled,
-      nudgeDays,
-      thresholds: nextThresholds
-    }
-  };
-}
-
-export function addCustomPreset(state, { minutes, label = "" }) {
-  const safeMinutes = clampInt(minutes, 1, 720, 45);
-  const cleanLabel = String(label || "").trim().slice(0, 20);
-  const exists = state.settings.presets.some(
-    (p) => p.minutes === safeMinutes && p.label.toLowerCase() === cleanLabel.toLowerCase()
-  );
-  if (exists) return state;
-
-  const nextPresets = [
-    ...state.settings.presets,
-    { id: createId("preset"), minutes: safeMinutes, label: cleanLabel }
-  ]
-    .sort((a, b) => a.minutes - b.minutes)
-    .slice(0, 12);
-
-  return {
-    ...state,
-    selectedPresetMinutes: safeMinutes,
-    settings: {
-      ...state.settings,
-      presets: nextPresets
-    }
-  };
-}
-
-export function removePreset(state, id) {
-  if (state.settings.presets.length <= 1) return state;
-  const nextPresets = state.settings.presets.filter((p) => p.id !== id);
-  return {
-    ...state,
-    settings: {
-      ...state.settings,
-      presets: nextPresets
-    }
-  };
-}
-
-export function computeHistoryStats(state, now = Date.now()) {
-  const totalDescales = state.descaleHistory.length;
+export function computeHistoryStats(appOrState, now = Date.now()) {
+  const app = appOrState?.appliances ? getActiveAppliance(appOrState) : appOrState;
+  const descales = app.descaleHistory || [];
+  const totalDescales = descales.length;
   const avgPerDescale =
     totalDescales > 0
-      ? Math.round(
-          state.descaleHistory.reduce((sum, item) => sum + item.cyclesAtDescale, 0) / totalDescales
-        )
+      ? Math.round(descales.reduce((sum, item) => sum + item.cyclesAtDescale, 0) / totalDescales)
       : null;
 
   const msPerDay = 86400000;
   const daysSinceLastWash =
-    typeof state.lastWashAt === "number"
-      ? Math.max(0, Math.floor((now - state.lastWashAt) / msPerDay))
-      : null;
+    typeof app.lastWashAt === "number" ? Math.max(0, Math.floor((now - app.lastWashAt) / msPerDay)) : null;
   const daysSinceLastDescale =
-    typeof state.lastDescaleAt === "number"
-      ? Math.max(0, Math.floor((now - state.lastDescaleAt) / msPerDay))
+    typeof app.lastDescaleAt === "number"
+      ? Math.max(0, Math.floor((now - app.lastDescaleAt) / msPerDay))
+      : null;
+
+  const wattage = Number(app.settings?.wattage) || 0;
+  const totalMinutesLogged = (app.washHistory || []).reduce(
+    (sum, r) => sum + (typeof r.durationMinutes === "number" ? r.durationMinutes : 0),
+    0
+  );
+  const estimatedKwh =
+    wattage > 0 && totalMinutesLogged > 0
+      ? Math.round(((wattage / 1000) * (totalMinutesLogged / 60)) * 10) / 10
       : null;
 
   return {
-    totalLifetimeWashes: state.totalLifetimeWashes,
+    totalLifetimeWashes: app.totalLifetimeWashes,
     totalDescales,
     avgPerDescale,
     daysSinceLastWash,
-    daysSinceLastDescale
+    daysSinceLastDescale,
+    estimatedKwh
   };
 }
 
 export function parseShortcutParams(searchString) {
   const params = new URLSearchParams(searchString || "");
+  const appliance = params.get("appliance") === "geyser" ? "geyser" : "washer";
+  const cfg = getApplianceConfig(appliance);
   const action = params.get("action") === "log" ? "log" : null;
   const rawType = params.get("type");
-  const type = VALID_CYCLE_TYPES.includes(rawType) ? rawType : null;
+  const type = cfg.sessionTypes.includes(rawType) ? rawType : null;
   const rawTimer = Number.parseInt(params.get("timer") || "", 10);
   const timerMinutes = Number.isFinite(rawTimer) && rawTimer > 0 && rawTimer <= 720 ? rawTimer : null;
-  return { action, type, timerMinutes };
+  return { appliance, action, type, timerMinutes };
 }
 
-export function buildShortcutUrl(baseUrl, { type = "Normal", timerMinutes = 0 } = {}) {
+export function buildShortcutUrl(
+  baseUrl,
+  { appliance = "washer", type, timerMinutes = 0 } = {}
+) {
   const cleanBase = baseUrl || DEFAULT_FALLBACK_URL;
+  const cfg = getApplianceConfig(appliance);
   const url = new URL(cleanBase);
   url.search = "";
+  if (cfg.id !== "washer") {
+    url.searchParams.set("appliance", cfg.id);
+  }
   url.searchParams.set("action", "log");
-  if (type && VALID_CYCLE_TYPES.includes(type) && type !== "Normal") {
+  if (type && cfg.sessionTypes.includes(type) && type !== cfg.defaultType) {
     url.searchParams.set("type", type);
   }
   const mins = Number.parseInt(timerMinutes, 10);
