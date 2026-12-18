@@ -19,6 +19,7 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <div class="status-bar-shield" aria-hidden="true"></div>
   <div class="ambient-bg" aria-hidden="true">
     <div class="ambient-orb orb-1"></div>
     <div class="ambient-orb orb-2"></div>
@@ -113,8 +114,8 @@
 
               <!-- Track Ring -->
               <circle class="gauge-track" cx="110" cy="110" r="92" />
-              <!-- Progress Ring -->
-              <circle id="gauge-progress" class="gauge-progress" cx="110" cy="110" r="92" />
+              <!-- Progress Ring (starts from 12 o'clock) -->
+              <circle id="gauge-progress" class="gauge-progress" cx="110" cy="110" r="92" transform="rotate(-90 110 110)" />
             </svg>
 
             <div class="gauge-center">
@@ -135,9 +136,13 @@
             </div>
             <div class="milestone-labels">
               <span>0</span>
-              <span id="lbl-remind">40 Remind</span>
-              <span id="lbl-warn">45 Warn</span>
-              <span id="lbl-overdue">50 Due</span>
+              <div class="milestone-legend">
+                <span id="lbl-remind">40 Remind</span>
+                <span aria-hidden="true">·</span>
+                <span id="lbl-warn">45 Warn</span>
+                <span aria-hidden="true">·</span>
+                <span id="lbl-overdue">50 Due</span>
+              </div>
             </div>
           </div>
 
