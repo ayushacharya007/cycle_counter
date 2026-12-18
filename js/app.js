@@ -191,7 +191,9 @@ function switchView(viewName) {
 function renderSessionTypeChips(app, cfg) {
   const container = $("cycle-type-chips");
   container.innerHTML = "";
-  cfg.sessionTypes.forEach((typeName) => {
+  const sessionTypes = cfg.sessionTypes || [];
+  container.hidden = sessionTypes.length === 0;
+  sessionTypes.forEach((typeName) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "chip";
@@ -283,9 +285,11 @@ function renderHeroAndStatus() {
   $("btn-descale-label").textContent = cfg.serviceButton;
   $("btn-undo-wash").disabled = app.currentCount <= 0 && app.washHistory.length === 0;
   $("btn-open-descale").classList.toggle("is-ready", app.currentCount >= thresholds.remind);
+  const sessionLabel =
+    app.selectedType || (cfg.kind === "geyser" ? "heating session" : cfg.unitSingular);
   $("log-subtext").textContent = app.autoStartTimer
-    ? `Logs ${app.selectedType} + starts ${formatPresetMinutes(app.selectedPresetMinutes)} timer`
-    : `Counts as ${app.selectedType} ${cfg.unitSingular}`;
+    ? `Logs ${sessionLabel} + starts ${formatPresetMinutes(app.selectedPresetMinutes)} timer`
+    : `Counts as ${sessionLabel}`;
 
   renderSessionTypeChips(app, cfg);
 }
@@ -319,6 +323,9 @@ function renderTimerPanel() {
   checkAllTimerCompletions();
   const app = activeApp();
   const cfg = activeConfig();
+  const timerCard = $("timer-card");
+  timerCard.hidden = cfg.kind !== "washer";
+  if (timerCard.hidden) return;
 
   $("timer-title").textContent = cfg.timerTitle;
   $("timer-subtitle").textContent = cfg.timerSubtitle;
