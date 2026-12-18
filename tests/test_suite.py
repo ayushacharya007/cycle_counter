@@ -72,19 +72,23 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
         self.assertEqual(missing, [], f"IDs referenced in app.js but missing in index.html: {missing}")
 
     def test_app_js_parses_cleanly(self):
+        care_js = strip_esm((ROOT / "js" / "care.js").read_text(encoding="utf-8"))
         storage_js = strip_esm((ROOT / "js" / "storage.js").read_text(encoding="utf-8"))
         timer_js = strip_esm((ROOT / "js" / "timer.js").read_text(encoding="utf-8"))
         app_js = strip_esm((ROOT / "js" / "app.js").read_text(encoding="utf-8"))
 
         # Check syntax compilation of app.js inside Function constructor
         check_script = (
-            "var fn = new Function(" + json.dumps(storage_js + "\n" + timer_js + "\n" + app_js) + ");"
+            "var fn = new Function("
+            + json.dumps(care_js + "\n" + storage_js + "\n" + timer_js + "\n" + app_js)
+            + ");"
             "JSON.stringify({ compiled: typeof fn === 'function' });"
         )
         out = json.loads(run_jxa(check_script))
         self.assertTrue(out["compiled"])
 
     def test_storage_and_timer_unit_tests(self):
+        care_js = strip_esm((ROOT / "js" / "care.js").read_text(encoding="utf-8"))
         storage_js = strip_esm((ROOT / "js" / "storage.js").read_text(encoding="utf-8"))
         timer_js = strip_esm((ROOT / "js" / "timer.js").read_text(encoding="utf-8"))
 
@@ -215,10 +219,64 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
         assert(formatDurationClock(3665) === "1:01:05", "clock format H:MM:SS");
         assert(formatPresetMinutes(90) === "1h 30m", "preset format 1h 30m");
 
+        // 8. Smart Care Log analyzer, CRUD, and Insights
+        var a1 = analyzeCareNote("Replaced inlet valve paid $35");
+        assert(a1.category === "part" && !a1.isFree && a1.amount === 35, "parsed part $35");
+
+        var a2 = analyzeCareNote("Deep cleaned drum and filter free under warranty");
+        assert(a2.category === "deep_clean" && a2.isFree && a2.amount === 0, "parsed deep clean free");
+
+        var a3 = analyzeCareNote("Technician fixed drain error Rs 1,500");
+        assert(a3.category === "repair" && !a3.isFree && a3.amount === 1500, "parsed repair Rs 1500");
+
+        var a4 = analyzeCareNote("Bought affresh descaler tablets ₹450");
+        assert(a4.category === "supplies" && !a4.isFree && a4.amount === 450, "parsed supplies 450");
+
+        var a5 = analyzeCareNote("Cleaned filter after 45 cycles");
+        assert(a5.category === "deep_clean" && a5.isFree && a5.amount === 0, "ignored cycle count number");
+
+        var cs = createDefaultState();
+        cs = logWashCycle(cs, { type: "Normal", timestamp: t0 });
+        cs = logWashCycle(cs, { type: "Heavy", timestamp: t0 + 1000 });
+        cs = addCareLog(cs, {
+          timestamp: t0 + 2000,
+          category: "part",
+          note: "Replaced drain hose $40",
+          isFree: false,
+          cost: 40
+        });
+        cs = addCareLog(cs, {
+          timestamp: t0 + 3000,
+          category: "deep_clean",
+          note: "Cleaned drain pump coin trap & filter free",
+          isFree: true,
+          cost: 0
+        });
+        assert(cs.careLogs.length === 2, "2 care logs saved");
+
+        var editedId = cs.careLogs[0].id;
+        cs = updateCareLog(cs, editedId, { cost: 10, isFree: false });
+        assert(cs.careLogs[0].cost === 10 && !cs.careLogs[0].isFree, "care log updated");
+
+        cs = recordDescale(cs, { note: "Citric acid", timestamp: t0 + 4000, logToCare: true, isFree: false, cost: 5 });
+        assert(cs.careLogs.length === 3, "descale logged to care timeline");
+
+        var insights = buildCareInsights(cs, t0 + 5000);
+        assert(insights.totalSpent === 55, "total spent 40+10+5 = 55");
+        assert(insights.paidCount === 3 && insights.freeCount === 0, "paid/free counts accurate");
+        assert(insights.topSpendCategory.id === "part", "part is top spend category");
+        assert(insights.summaryLines.length >= 3, "summary lines generated");
+
+        var filterCheck = insights.routineStatus.filter(function(r) { return r.id === "filter_clean"; })[0];
+        assert(filterCheck.isDue === false, "filter clean marked good");
+
+        cs = deleteCareLog(cs, editedId);
+        assert(cs.careLogs.length === 2, "care log deleted");
+
         JSON.stringify({ passed: true });
         """
 
-        out = json.loads(run_jxa(shims + "\n" + storage_js + "\n" + timer_js + "\n" + tests))
+        out = json.loads(run_jxa(shims + "\n" + care_js + "\n" + storage_js + "\n" + timer_js + "\n" + tests))
         self.assertTrue(out["passed"])
 
 

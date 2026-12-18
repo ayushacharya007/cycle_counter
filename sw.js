@@ -1,9 +1,10 @@
-const CACHE_NAME = "cyclecare-v1";
+const CACHE_NAME = "cyclecare-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./manifest.webmanifest",
+  "./js/care.js",
   "./js/storage.js",
   "./js/timer.js",
   "./js/app.js",

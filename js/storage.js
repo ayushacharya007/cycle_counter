@@ -3,6 +3,8 @@
  * Pure functions are exported so they can be tested without a browser DOM.
  */
 
+import { CARE_CATEGORIES, CURRENCIES } from "./care.js";
+
 export const STORAGE_KEY = "cyclecare.state.v1";
 export const VALID_CYCLE_TYPES = ["Normal", "Quick", "Heavy", "Delicate", "Hot", "Eco"];
 export const DEFAULT_FALLBACK_URL = "https://ayushacharya007.github.io/cycle_counter/";
@@ -33,6 +35,7 @@ export function createDefaultState() {
     lastDescaleAt: null,
     washHistory: [],
     descaleHistory: [],
+    careLogs: [],
     selectedType: "Normal",
     selectedPresetMinutes: 45,
     autoStartTimer: false,
@@ -46,6 +49,7 @@ export function createDefaultState() {
     settings: {
       machineName: "My Washer",
       theme: "system",
+      currency: "USD",
       soundEnabled: true,
       nudgeDays: 7,
       thresholds: {
@@ -99,6 +103,39 @@ export function normalizeState(raw) {
         }))
     : [];
 
+  const validCareIds = CARE_CATEGORIES.map((c) => c.id);
+  const careLogs = Array.isArray(raw.careLogs)
+    ? raw.careLogs
+        .filter((item) => item && typeof item.timestamp === "number")
+        .slice(0, 400)
+        .map((item) => {
+          const isFree = Boolean(item.isFree);
+          const rawCost = Number.parseFloat(item.cost);
+          const cost =
+            !isFree && Number.isFinite(rawCost) && rawCost > 0
+              ? Math.min(1000000, Math.round(rawCost * 100) / 100)
+              : 0;
+          return {
+            id: typeof item.id === "string" ? item.id : createId("care"),
+            timestamp: item.timestamp,
+            category: validCareIds.includes(item.category) ? item.category : "other",
+            title: typeof item.title === "string" ? item.title.trim().slice(0, 60) : "",
+            note: typeof item.note === "string" ? item.note.trim().slice(0, 280) : "",
+            isFree: isFree || cost === 0,
+            cost,
+            cyclesAtEvent:
+              typeof item.cyclesAtEvent === "number" ? clampInt(item.cyclesAtEvent, 0, 9999, 0) : null,
+            tags: Array.isArray(item.tags)
+              ? item.tags.filter((t) => typeof t === "string").slice(0, 5)
+              : []
+          };
+        })
+        .sort((a, b) => b.timestamp - a.timestamp)
+    : [];
+
+  const rawCurrency = raw.settings?.currency;
+  const currency = rawCurrency && CURRENCIES[rawCurrency] ? rawCurrency : "USD";
+
   const rawPresets = Array.isArray(raw.settings?.presets) ? raw.settings.presets : base.settings.presets;
   const presets = rawPresets
     .filter((p) => p && Number.isFinite(Number(p.minutes)))
@@ -121,6 +158,7 @@ export function normalizeState(raw) {
       typeof raw.lastDescaleAt === "number" ? raw.lastDescaleAt : descaleHistory[0]?.timestamp ?? null,
     washHistory,
     descaleHistory,
+    careLogs,
     selectedType: VALID_CYCLE_TYPES.includes(raw.selectedType) ? raw.selectedType : "Normal",
     selectedPresetMinutes: clampInt(raw.selectedPresetMinutes, 1, 720, 45),
     autoStartTimer: Boolean(raw.autoStartTimer),
@@ -139,6 +177,7 @@ export function normalizeState(raw) {
           ? raw.settings.machineName.trim().slice(0, 32)
           : "My Washer",
       theme,
+      currency,
       soundEnabled: raw.settings?.soundEnabled !== undefined ? Boolean(raw.settings.soundEnabled) : true,
       nudgeDays: clampInt(raw.settings?.nudgeDays, 0, 90, 7),
       thresholds: normalizeThresholds(raw.settings?.thresholds),
@@ -252,19 +291,130 @@ export function deleteWashEntry(state, id) {
   };
 }
 
-export function recordDescale(state, { note = "", timestamp = Date.now() } = {}) {
+export function recordDescale(
+  state,
+  { note = "", timestamp = Date.now(), logToCare = false, isFree = true, cost = 0 } = {}
+) {
+  const cleanNote = String(note || "").trim().slice(0, 80);
   const entry = {
     id: createId("descale"),
     cyclesAtDescale: state.currentCount,
     timestamp,
-    note: String(note || "").trim().slice(0, 80),
+    note: cleanNote,
     wasOverdue: state.currentCount >= state.settings.thresholds.overdue
   };
-  return {
+  let nextState = {
     ...state,
     currentCount: 0,
     lastDescaleAt: timestamp,
     descaleHistory: [entry, ...state.descaleHistory].slice(0, 200)
+  };
+  if (logToCare) {
+    nextState = addCareLog(nextState, {
+      timestamp,
+      category: "deep_clean",
+      title: `Descaled drum (${state.currentCount} cycles)`,
+      note: cleanNote || "Completed machine descale & counter reset",
+      isFree,
+      cost,
+      cyclesAtEvent: state.currentCount,
+      tags: isFree ? ["Free"] : []
+    });
+  }
+  return nextState;
+}
+
+export function addCareLog(
+  state,
+  {
+    timestamp = Date.now(),
+    category = "other",
+    title = "",
+    note = "",
+    isFree = true,
+    cost = 0,
+    cyclesAtEvent = state.currentCount,
+    tags = []
+  } = {}
+) {
+  const validIds = CARE_CATEGORIES.map((c) => c.id);
+  const safeCat = validIds.includes(category) ? category : "other";
+  const parsedCost = Number.parseFloat(cost);
+  const cleanCost =
+    !isFree && Number.isFinite(parsedCost) && parsedCost > 0
+      ? Math.min(1000000, Math.round(parsedCost * 100) / 100)
+      : 0;
+  const cleanNote = String(note || "").trim().slice(0, 280);
+  const cleanTitle =
+    String(title || "").trim().slice(0, 60) ||
+    cleanNote.slice(0, 48) ||
+    (CARE_CATEGORIES.find((c) => c.id === safeCat)?.label ?? "Care Note");
+
+  const entry = {
+    id: createId("care"),
+    timestamp: typeof timestamp === "number" ? timestamp : Date.now(),
+    category: safeCat,
+    title: cleanTitle,
+    note: cleanNote,
+    isFree: Boolean(isFree) || cleanCost === 0,
+    cost: cleanCost,
+    cyclesAtEvent:
+      typeof cyclesAtEvent === "number" ? clampInt(cyclesAtEvent, 0, 9999, state.currentCount) : null,
+    tags: Array.isArray(tags) ? tags.filter((t) => typeof t === "string").slice(0, 5) : []
+  };
+
+  const nextLogs = [entry, ...(state.careLogs || [])]
+    .sort((a, b) => b.timestamp - a.timestamp)
+    .slice(0, 400);
+
+  return {
+    ...state,
+    careLogs: nextLogs
+  };
+}
+
+export function updateCareLog(state, id, patch) {
+  const list = state.careLogs || [];
+  const exists = list.some((item) => item.id === id);
+  if (!exists) return state;
+
+  const validIds = CARE_CATEGORIES.map((c) => c.id);
+  const nextLogs = list
+    .map((item) => {
+      if (item.id !== id) return item;
+      const nextIsFree = patch.isFree !== undefined ? Boolean(patch.isFree) : item.isFree;
+      const rawCost = patch.cost !== undefined ? Number.parseFloat(patch.cost) : item.cost;
+      const cleanCost =
+        !nextIsFree && Number.isFinite(rawCost) && rawCost > 0
+          ? Math.min(1000000, Math.round(rawCost * 100) / 100)
+          : 0;
+      return {
+        ...item,
+        timestamp: typeof patch.timestamp === "number" ? patch.timestamp : item.timestamp,
+        category: validIds.includes(patch.category) ? patch.category : item.category,
+        title:
+          typeof patch.title === "string" && patch.title.trim()
+            ? patch.title.trim().slice(0, 60)
+            : item.title,
+        note: typeof patch.note === "string" ? patch.note.trim().slice(0, 280) : item.note,
+        isFree: nextIsFree || cleanCost === 0,
+        cost: cleanCost,
+        tags: Array.isArray(patch.tags) ? patch.tags.slice(0, 5) : item.tags
+      };
+    })
+    .sort((a, b) => b.timestamp - a.timestamp);
+
+  return {
+    ...state,
+    careLogs: nextLogs
+  };
+}
+
+export function deleteCareLog(state, id) {
+  const nextLogs = (state.careLogs || []).filter((item) => item.id !== id);
+  return {
+    ...state,
+    careLogs: nextLogs
   };
 }
 
@@ -288,6 +438,7 @@ export function updateSettings(state, partial) {
       ? partial.machineName.trim().slice(0, 32)
       : current.machineName;
   const theme = ["system", "light", "dark"].includes(partial.theme) ? partial.theme : current.theme;
+  const currency = partial.currency && CURRENCIES[partial.currency] ? partial.currency : current.currency;
   const soundEnabled =
     partial.soundEnabled !== undefined ? Boolean(partial.soundEnabled) : current.soundEnabled;
   const nudgeDays =
@@ -299,6 +450,7 @@ export function updateSettings(state, partial) {
       ...current,
       machineName,
       theme,
+      currency,
       soundEnabled,
       nudgeDays,
       thresholds: nextThresholds

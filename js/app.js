@@ -1,10 +1,12 @@
 import {
   DEFAULT_FALLBACK_URL,
+  addCareLog,
   addCustomPreset,
   buildShortcutUrl,
   computeCycleStatus,
   computeHistoryStats,
   createDefaultState,
+  deleteCareLog,
   deleteWashEntry,
   loadState,
   logWashCycle,
@@ -15,8 +17,16 @@ import {
   saveState,
   setManualCount,
   undoLastWash,
+  updateCareLog,
   updateSettings
 } from "./storage.js";
+import {
+  CURRENCIES,
+  analyzeCareNote,
+  buildCareInsights,
+  formatMoney,
+  getCategoryMeta
+} from "./care.js";
 import {
   extendTimerState,
   formatDurationClock,
@@ -36,6 +46,12 @@ let currentView = "home";
 let showCustomTimerBox = false;
 let timerIntervalId = null;
 let chimePlayedForEndAt = null;
+let careFilter = "all";
+let careSearch = "";
+let careFormIsFree = true;
+let editingCareId = null;
+let careManualCategory = false;
+let careManualCost = false;
 
 const $ = (id) => document.getElementById(id);
 
@@ -122,6 +138,7 @@ function switchView(viewName) {
   document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.view === viewName);
   });
+  if (viewName === "care") renderCareView();
   if (viewName === "history") renderHistoryView();
   if (viewName === "shortcuts") renderShortcutBuilder();
   if (viewName === "settings") renderSettingsView();
@@ -422,6 +439,304 @@ function renderShortcutBuilder() {
   $("shortcut-url-output").textContent = url;
 }
 
+function toDateInputValue(timestamp = Date.now()) {
+  const d = new Date(timestamp);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function parseDateInputToTimestamp(dateStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return Date.now();
+  const [y, m, d] = dateStr.split("-").map((n) => Number.parseInt(n, 10));
+  const now = new Date();
+  return new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds()).getTime();
+}
+
+function setCareCostMode(isFree) {
+  careFormIsFree = Boolean(isFree);
+  $("btn-cost-free").classList.toggle("active", careFormIsFree);
+  $("btn-cost-paid").classList.toggle("active", !careFormIsFree);
+  $("care-amount-wrap").hidden = careFormIsFree;
+}
+
+function resetCareForm() {
+  editingCareId = null;
+  careManualCategory = false;
+  careManualCost = false;
+  $("care-form-title").textContent = "Add Care Note";
+  $("btn-save-care-note").textContent = "Save Care Note";
+  $("btn-cancel-care-edit").hidden = true;
+  $("care-note-input").value = "";
+  $("care-date-input").value = toDateInputValue();
+  $("care-category-input").value = "deep_clean";
+  $("care-cost-input").value = "";
+  $("care-detect-pill").textContent = "Auto-detect";
+  setCareCostMode(true);
+}
+
+function renderCareView() {
+  const currency = state.settings.currency || "USD";
+  const curMeta = CURRENCIES[currency] || CURRENCIES.USD;
+  $("care-currency-symbol").textContent = curMeta.symbol.trim();
+  if (!$("care-date-input").value) {
+    $("care-date-input").value = toDateInputValue();
+  }
+
+  const insights = buildCareInsights(state);
+  $("care-kpi-spent").textContent = formatMoney(insights.totalSpent, currency);
+  $("care-kpi-free").textContent = `${insights.freeCount} item${insights.freeCount === 1 ? "" : "s"}`;
+  $("care-kpi-per-wash").textContent =
+    insights.costPerWash !== null ? formatMoney(insights.costPerWash, currency) : "—";
+
+  // Plain-English AI-style Summary
+  const summaryBox = $("care-summary-box");
+  summaryBox.innerHTML = "";
+  insights.summaryLines.forEach((line) => {
+    const p = document.createElement("p");
+    p.textContent = line;
+    summaryBox.appendChild(p);
+  });
+
+  // Stacked spend bar & Category breakdown
+  const stacked = $("care-spend-stacked");
+  const breakdown = $("care-category-breakdown");
+  stacked.innerHTML = "";
+  breakdown.innerHTML = "";
+
+  if (insights.totalSpent > 0) {
+    stacked.hidden = false;
+    insights.byCategory
+      .filter((b) => b.totalSpent > 0)
+      .forEach((b) => {
+        const seg = document.createElement("div");
+        seg.className = "care-stacked-seg";
+        seg.style.width = `${Math.max(4, b.sharePct)}%`;
+        seg.style.backgroundColor = b.color;
+        seg.title = `${b.label}: ${formatMoney(b.totalSpent, currency)}`;
+        stacked.appendChild(seg);
+      });
+  } else {
+    stacked.hidden = true;
+  }
+
+  insights.byCategory.forEach((b) => {
+    const row = document.createElement("div");
+    row.className = "care-cat-row";
+
+    const head = document.createElement("div");
+    head.className = "care-cat-head";
+
+    const name = document.createElement("span");
+    name.className = "care-cat-name";
+    const dot = document.createElement("span");
+    dot.className = "care-cat-dot";
+    dot.style.backgroundColor = b.color;
+    const labelText = document.createElement("span");
+    labelText.textContent = `${b.label} (${b.count})`;
+    name.appendChild(dot);
+    name.appendChild(labelText);
+
+    const val = document.createElement("span");
+    val.textContent =
+      b.totalSpent > 0
+        ? `${formatMoney(b.totalSpent, currency)} · ${b.sharePct}%`
+        : "Free";
+
+    head.appendChild(name);
+    head.appendChild(val);
+
+    const track = document.createElement("div");
+    track.className = "care-cat-bar-track";
+    const fill = document.createElement("div");
+    fill.className = "care-cat-bar-fill";
+    fill.style.backgroundColor = b.color;
+    fill.style.width = `${b.totalSpent > 0 ? Math.max(6, b.sharePct) : 100}%`;
+    if (b.totalSpent === 0) fill.style.opacity = "0.28";
+    track.appendChild(fill);
+
+    row.appendChild(head);
+    row.appendChild(track);
+    breakdown.appendChild(row);
+  });
+
+  // Machine Health Checklist
+  const checklist = $("care-checklist-list");
+  checklist.innerHTML = "";
+  insights.routineStatus.forEach((item) => {
+    const row = document.createElement("div");
+    row.className = "timeline-item";
+
+    const main = document.createElement("div");
+    main.className = "timeline-main";
+
+    const title = document.createElement("div");
+    title.className = "timeline-title";
+    title.textContent = item.title;
+
+    const pill = document.createElement("span");
+    pill.className = `pill ${item.isDue ? "pill-due" : "pill-free"}`;
+    pill.textContent = item.isDue ? "Due" : "Good";
+    title.appendChild(pill);
+
+    const sub = document.createElement("div");
+    sub.className = "timeline-sub";
+    sub.textContent =
+      item.daysAgo === null
+        ? `Recommended every ${item.intervalDays}d · Not logged yet`
+        : `Done ${item.daysAgo === 0 ? "today" : `${item.daysAgo}d ago`} (every ${item.intervalDays}d)`;
+
+    main.appendChild(title);
+    main.appendChild(sub);
+
+    const doneBtn = document.createElement("button");
+    doneBtn.type = "button";
+    doneBtn.className = "btn-chip";
+    doneBtn.textContent = "Done Free";
+    doneBtn.addEventListener("click", () => {
+      persist(
+        addCareLog(state, {
+          category: "deep_clean",
+          title: item.title,
+          note: item.noteTemplate,
+          isFree: true,
+          cost: 0,
+          tags: ["DIY", "Free"]
+        })
+      );
+      renderAll();
+      showToast(`${item.title} logged!`);
+    });
+
+    row.appendChild(main);
+    row.appendChild(doneBtn);
+    checklist.appendChild(row);
+  });
+
+  // Filterable Maintenance Timeline
+  const logs = state.careLogs || [];
+  const query = careSearch.trim().toLowerCase();
+  const filtered = logs.filter((entry) => {
+    if (careFilter === "paid" && entry.isFree) return false;
+    if (careFilter === "free" && !entry.isFree) return false;
+    if (
+      ["deep_clean", "part", "repair", "supplies", "other"].includes(careFilter) &&
+      entry.category !== careFilter
+    ) {
+      return false;
+    }
+    if (query) {
+      const catLabel = getCategoryMeta(entry.category).label.toLowerCase();
+      const hay = `${entry.title} ${entry.note} ${catLabel} ${(entry.tags || []).join(" ")}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  $("care-timeline-count").textContent = `${filtered.length} note${filtered.length === 1 ? "" : "s"}`;
+  const timeline = $("care-timeline-list");
+  timeline.innerHTML = "";
+
+  if (filtered.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "timeline-empty";
+    empty.textContent =
+      logs.length === 0
+        ? "No care notes yet. Log deep cleans, part replacements, or repair bills above."
+        : "No notes match that filter or search.";
+    timeline.appendChild(empty);
+  } else {
+    filtered.forEach((entry) => {
+      const cat = getCategoryMeta(entry.category);
+      const row = document.createElement("div");
+      row.className = "timeline-item";
+
+      const main = document.createElement("div");
+      main.className = "timeline-main";
+
+      const title = document.createElement("div");
+      title.className = "timeline-title";
+
+      const dot = document.createElement("span");
+      dot.className = "care-cat-dot";
+      dot.style.backgroundColor = cat.color;
+      title.appendChild(dot);
+
+      const catText = document.createElement("span");
+      catText.textContent = cat.label;
+      title.appendChild(catText);
+
+      const costPill = document.createElement("span");
+      costPill.className = `pill ${entry.isFree ? "pill-free" : "pill-paid"}`;
+      costPill.textContent = entry.isFree ? "FREE" : formatMoney(entry.cost, currency);
+      title.appendChild(costPill);
+
+      const sub = document.createElement("div");
+      sub.className = "timeline-sub";
+      const dateLabel = new Date(entry.timestamp).toLocaleDateString([], {
+        year: "numeric",
+        month: "short",
+        day: "numeric"
+      });
+      sub.textContent =
+        typeof entry.cyclesAtEvent === "number"
+          ? `${dateLabel} · @ ${entry.cyclesAtEvent} cycles`
+          : dateLabel;
+
+      const noteBody = document.createElement("div");
+      noteBody.className = "care-note-text";
+      noteBody.textContent = entry.note || entry.title;
+
+      main.appendChild(title);
+      main.appendChild(sub);
+      main.appendChild(noteBody);
+
+      const actions = document.createElement("div");
+      actions.className = "timeline-actions";
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn-edit-item";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", () => {
+        editingCareId = entry.id;
+        careManualCategory = true;
+        careManualCost = true;
+        $("care-form-title").textContent = "Edit Care Note";
+        $("btn-save-care-note").textContent = "Update Note";
+        $("btn-cancel-care-edit").hidden = false;
+        $("care-note-input").value = entry.note || entry.title;
+        $("care-date-input").value = toDateInputValue(entry.timestamp);
+        $("care-category-input").value = entry.category;
+        $("care-cost-input").value = entry.isFree ? "" : String(entry.cost);
+        $("care-detect-pill").textContent = "Editing";
+        setCareCostMode(entry.isFree);
+        $("care-note-input").focus();
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn-delete-item";
+      delBtn.setAttribute("aria-label", "Delete care note");
+      delBtn.textContent = "×";
+      delBtn.addEventListener("click", () => {
+        if (editingCareId === entry.id) resetCareForm();
+        persist(deleteCareLog(state, entry.id));
+        renderAll();
+        showToast("Care note removed");
+      });
+
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+
+      row.appendChild(main);
+      row.appendChild(actions);
+      timeline.appendChild(row);
+    });
+  }
+}
+
 function renderSettingsView() {
   $("set-machine-name").value = state.settings.machineName;
   $("set-remind").value = state.settings.thresholds.remind;
@@ -429,6 +744,7 @@ function renderSettingsView() {
   $("set-overdue").value = state.settings.thresholds.overdue;
   $("set-nudge-days").value = state.settings.nudgeDays;
   $("set-theme").value = state.settings.theme;
+  $("set-currency").value = state.settings.currency || "USD";
   $("set-sound").checked = Boolean(state.settings.soundEnabled);
   $("set-manual-count").value = state.currentCount;
 
@@ -462,6 +778,7 @@ function renderAll() {
   applyTheme();
   renderHeroAndStatus();
   renderTimerPanel();
+  if (currentView === "care") renderCareView();
   if (currentView === "history") renderHistoryView();
   if (currentView === "shortcuts") renderShortcutBuilder();
   if (currentView === "settings") renderSettingsView();
@@ -589,9 +906,15 @@ function bindEvents() {
   // Descale modal
   const openDescaleModal = () => {
     $("descale-note-input").value = "";
+    $("descale-log-care").checked = true;
+    $("descale-cost-input").value = "0";
+    $("descale-cost-wrap").hidden = false;
     $("modal-descale-desc").innerHTML = `This will save your current run (<strong>${state.currentCount} cycles</strong>) into Descale History and reset the counter back to <strong>0</strong>.`;
     $("modal-descale").hidden = false;
   };
+  $("descale-log-care").addEventListener("change", (e) => {
+    $("descale-cost-wrap").hidden = !e.target.checked;
+  });
   $("btn-open-descale").addEventListener("click", openDescaleModal);
   $("btn-history-descale").addEventListener("click", openDescaleModal);
   $("btn-cancel-descale").addEventListener("click", () => {
@@ -599,7 +922,16 @@ function bindEvents() {
   });
   $("btn-confirm-descale").addEventListener("click", () => {
     const note = $("descale-note-input").value;
-    persist(recordDescale(state, { note }));
+    const logToCare = $("descale-log-care").checked;
+    const costVal = Number.parseFloat($("descale-cost-input").value) || 0;
+    persist(
+      recordDescale(state, {
+        note,
+        logToCare,
+        isFree: costVal <= 0,
+        cost: costVal > 0 ? costVal : 0
+      })
+    );
     $("modal-descale").hidden = true;
     renderAll();
     showToast("Descale recorded! Cycle counter reset to 0.");
@@ -668,6 +1000,108 @@ function bindEvents() {
     renderHeroAndStatus();
   });
 
+  // Care Log view events
+  $("care-note-input").addEventListener("input", (e) => {
+    if (editingCareId) return;
+    const parsed = analyzeCareNote(e.target.value);
+    const catMeta = getCategoryMeta(parsed.category);
+    const currency = state.settings.currency || "USD";
+
+    if (!careManualCategory) {
+      $("care-category-input").value = parsed.category;
+    }
+    if (!careManualCost) {
+      setCareCostMode(parsed.isFree);
+      $("care-cost-input").value = parsed.isFree ? "" : String(parsed.amount);
+    }
+
+    $("care-detect-pill").textContent = e.target.value.trim()
+      ? `${catMeta.label} · ${parsed.isFree ? "Free" : formatMoney(parsed.amount, currency)}`
+      : "Auto-detect";
+  });
+
+  $("care-category-input").addEventListener("change", () => {
+    careManualCategory = true;
+  });
+
+  $("btn-cost-free").addEventListener("click", () => {
+    careManualCost = true;
+    setCareCostMode(true);
+  });
+
+  $("btn-cost-paid").addEventListener("click", () => {
+    careManualCost = true;
+    setCareCostMode(false);
+    $("care-cost-input").focus();
+  });
+
+  $("care-cost-input").addEventListener("input", () => {
+    careManualCost = true;
+  });
+
+  $("btn-cancel-care-edit").addEventListener("click", resetCareForm);
+
+  $("btn-save-care-note").addEventListener("click", () => {
+    const rawNote = $("care-note-input").value.trim();
+    if (!rawNote) {
+      showToast("Please write a short note first");
+      $("care-note-input").focus();
+      return;
+    }
+    const analyzed = analyzeCareNote(rawNote);
+    const category = $("care-category-input").value;
+    const timestamp = parseDateInputToTimestamp($("care-date-input").value);
+    const parsedAmount = Number.parseFloat($("care-cost-input").value) || 0;
+    const isFree = careFormIsFree || parsedAmount <= 0;
+
+    if (editingCareId) {
+      persist(
+        updateCareLog(state, editingCareId, {
+          timestamp,
+          category,
+          title: rawNote.slice(0, 50),
+          note: rawNote,
+          isFree,
+          cost: isFree ? 0 : parsedAmount,
+          tags: analyzed.tags
+        })
+      );
+      resetCareForm();
+      renderAll();
+      showToast("Care note updated!");
+    } else {
+      persist(
+        addCareLog(state, {
+          timestamp,
+          category,
+          title: rawNote.slice(0, 50),
+          note: rawNote,
+          isFree,
+          cost: isFree ? 0 : parsedAmount,
+          tags: analyzed.tags
+        })
+      );
+      resetCareForm();
+      renderAll();
+      showToast("Care note added to timeline!");
+    }
+  });
+
+  $("care-search-input").addEventListener("input", (e) => {
+    careSearch = e.target.value;
+    renderCareView();
+  });
+
+  document.querySelectorAll("#care-filter-chips .chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      careFilter = chip.dataset.filter;
+      document.querySelectorAll("#care-filter-chips .chip").forEach((c) => {
+        c.classList.toggle("active", c.dataset.filter === careFilter);
+      });
+      renderCareView();
+    });
+  });
+
   // Shortcuts view
   $("sc-type").addEventListener("change", renderShortcutBuilder);
   $("sc-timer").addEventListener("input", renderShortcutBuilder);
@@ -707,6 +1141,12 @@ function bindEvents() {
   $("set-theme").addEventListener("change", (e) => {
     persist(updateSettings(state, { theme: e.target.value }));
     renderAll();
+  });
+
+  $("set-currency").addEventListener("change", (e) => {
+    persist(updateSettings(state, { currency: e.target.value }));
+    renderAll();
+    showToast(`Currency set to ${e.target.value}`);
   });
 
   $("set-sound").addEventListener("change", (e) => {

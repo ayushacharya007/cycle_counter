@@ -261,6 +261,134 @@
         </article>
       </section>
 
+      <!-- ==================== VIEW: CARE LOG & INSIGHTS ==================== -->
+      <section id="view-care" class="view" aria-labelledby="tab-care" hidden>
+        <!-- Smart Summary & Spend Breakdown Card -->
+        <article class="card highlight-card">
+          <div class="section-head">
+            <div>
+              <h2>Care Insights &amp; Spend</h2>
+              <p class="muted-meta">Smart on-device summary</p>
+            </div>
+            <span class="pill pill-accent">Smart AI</span>
+          </div>
+
+          <div class="care-kpi-row">
+            <div class="mini-stat">
+              <span class="mini-stat-label">Total Spent</span>
+              <strong id="care-kpi-spent" class="mini-stat-val">$0</strong>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-stat-label">Free / Warranty</span>
+              <strong id="care-kpi-free" class="mini-stat-val">0 items</strong>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-stat-label">Cost / Wash</span>
+              <strong id="care-kpi-per-wash" class="mini-stat-val">—</strong>
+            </div>
+          </div>
+
+          <div id="care-summary-box" class="care-summary-box"></div>
+
+          <!-- Category Breakdown Bars -->
+          <div id="care-spend-stacked" class="care-stacked-bar" hidden></div>
+          <div id="care-category-breakdown" class="care-breakdown-list"></div>
+        </article>
+
+        <!-- Add / Edit Care Note Card -->
+        <article class="card">
+          <div class="section-head">
+            <div>
+              <h2 id="care-form-title">Add Care Note</h2>
+              <p class="muted-meta">Type naturally—category &amp; cost auto-detect</p>
+            </div>
+            <span id="care-detect-pill" class="pill pill-subtle">Auto-detect</span>
+          </div>
+
+          <div class="form-stack">
+            <div class="field-group">
+              <label for="care-note-input">What did you do or replace?</label>
+              <textarea
+                id="care-note-input"
+                rows="2"
+                maxlength="280"
+                placeholder="e.g. Replaced inlet valve paid $35, or Deep cleaned drum free under warranty"
+              ></textarea>
+            </div>
+
+            <div class="form-grid">
+              <div class="field-group">
+                <label for="care-date-input">Date</label>
+                <input id="care-date-input" type="date" />
+              </div>
+              <div class="field-group">
+                <label for="care-category-input">Category</label>
+                <select id="care-category-input">
+                  <option value="deep_clean">Deep Clean</option>
+                  <option value="part">Part Replacement</option>
+                  <option value="repair">Repair / Service</option>
+                  <option value="supplies">Supplies</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="care-cost-row">
+              <div class="segmented-toggle" role="group" aria-label="Cost type">
+                <button id="btn-cost-free" type="button" class="seg-btn active">Free / Warranty</button>
+                <button id="btn-cost-paid" type="button" class="seg-btn">Paid</button>
+              </div>
+              <div id="care-amount-wrap" class="field-group field-grow" hidden>
+                <label for="care-cost-input">Amount (<span id="care-currency-symbol">$</span>)</label>
+                <input id="care-cost-input" type="number" min="0" step="0.01" placeholder="0.00" inputmode="decimal" />
+              </div>
+            </div>
+
+            <div class="care-form-actions">
+              <button id="btn-save-care-note" class="btn-accent" type="button">Save Care Note</button>
+              <button id="btn-cancel-care-edit" class="btn-secondary" type="button" hidden>Cancel</button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Helpful Extra: Routine Machine Health Checklist -->
+        <article class="card">
+          <div class="section-head">
+            <div>
+              <h2>Machine Health Checklist</h2>
+              <p class="muted-meta">Prevent breakdowns before they happen</p>
+            </div>
+          </div>
+          <div id="care-checklist-list" class="timeline-list"></div>
+        </article>
+
+        <!-- Searchable & Filterable Maintenance Timeline -->
+        <article class="card">
+          <div class="section-head">
+            <div>
+              <h2>Maintenance Timeline</h2>
+              <p class="muted-meta">Full log of cleans, parts &amp; costs</p>
+            </div>
+            <span id="care-timeline-count" class="pill pill-subtle">0 notes</span>
+          </div>
+
+          <div class="care-filter-controls">
+            <input id="care-search-input" class="care-search-input" type="search" placeholder="Search notes, parts, warranty..." />
+            <div id="care-filter-chips" class="chip-row compact-chips">
+              <button type="button" class="chip active" data-filter="all">All</button>
+              <button type="button" class="chip" data-filter="paid">Paid</button>
+              <button type="button" class="chip" data-filter="free">Free</button>
+              <button type="button" class="chip" data-filter="deep_clean">Clean</button>
+              <button type="button" class="chip" data-filter="part">Parts</button>
+              <button type="button" class="chip" data-filter="repair">Repair</button>
+              <button type="button" class="chip" data-filter="supplies">Supplies</button>
+            </div>
+          </div>
+
+          <div id="care-timeline-list" class="timeline-list"></div>
+        </article>
+      </section>
+
       <!-- ==================== VIEW: HISTORY ==================== -->
       <section id="view-history" class="view" aria-labelledby="tab-history" hidden>
         <div class="bento-grid">
@@ -420,13 +548,26 @@
         <article class="card">
           <h2>Appearance &amp; Sound</h2>
           <div class="form-stack">
-            <div class="field-group">
-              <label for="set-theme">Color Theme</label>
-              <select id="set-theme">
-                <option value="system">Auto (Match iPhone)</option>
-                <option value="light">Light Mode</option>
-                <option value="dark">Dark Mode</option>
-              </select>
+            <div class="form-grid">
+              <div class="field-group">
+                <label for="set-theme">Color Theme</label>
+                <select id="set-theme">
+                  <option value="system">Auto (Match iPhone)</option>
+                  <option value="light">Light Mode</option>
+                  <option value="dark">Dark Mode</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="set-currency">Currency</label>
+                <select id="set-currency">
+                  <option value="USD">USD ($)</option>
+                  <option value="NPR">NPR (Rs)</option>
+                  <option value="INR">INR (₹)</option>
+                  <option value="EUR">EUR (€)</option>
+                  <option value="GBP">GBP (£)</option>
+                  <option value="AUD">AUD (A$)</option>
+                </select>
+              </div>
             </div>
             <label class="switch-row" for="set-sound">
               <span>Play chime when timer completes</span>
@@ -477,6 +618,12 @@
         </svg>
         <span>Washer</span>
       </button>
+      <button id="tab-care" class="nav-item" type="button" data-view="care">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+        </svg>
+        <span>Care</span>
+      </button>
       <button id="tab-history" class="nav-item" type="button" data-view="history">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
@@ -511,6 +658,15 @@
       <div class="field-group">
         <label for="descale-note-input">Note (optional)</label>
         <input id="descale-note-input" type="text" maxlength="60" placeholder="e.g. Drum clean + descaler powder" />
+      </div>
+      <label class="switch-row" for="descale-log-care">
+        <span>Also save to Care Timeline</span>
+        <input id="descale-log-care" type="checkbox" class="switch-input" checked />
+        <span class="switch-track" aria-hidden="true"></span>
+      </label>
+      <div id="descale-cost-wrap" class="field-group">
+        <label for="descale-cost-input">Descaler cost (leave 0 if free/vinegar)</label>
+        <input id="descale-cost-input" type="number" min="0" step="0.01" value="0" inputmode="decimal" />
       </div>
       <div class="modal-actions">
         <button id="btn-cancel-descale" class="btn-secondary" type="button">Cancel</button>

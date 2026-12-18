@@ -8,6 +8,7 @@ Live target URL (after enabling GitHub Pages):
 ## Features
 
 - **Cycle Gauge & Threshold Alerts:** Visual progress ring + milestone bar with alerts at **40 (Remind)**, **45 (Warn)**, and **50 (Overdue)** cycles (all customizable in Settings).
+- **Care Log & Smart On-Device Insights:** Add dated notes for deep cleans, part replacements, repairs, or supplies—auto-detects category and cost (`Free / Warranty` vs `Paid`), generates a plain-English maintenance summary, shows categorized spending bars & cost-per-wash, and tracks routine machine health checks (drain filter, door gasket, inlet hose).
 - **1-Tap Logging & Undo:** Log cycles by type (`Normal`, `Quick`, `Heavy`, `Delicate`, `Hot`, `Eco`), undo accidental taps, and record descale resets with notes & full history.
 - **Custom & Preset Wash Timers:** Quick presets (`30m`, `45m`, `60m`, `90m`), custom hours/minutes input, saveable custom presets, pause/resume/`+5m`, and audio completion chime.
 - **iPhone 16 Pro Max Apple Shortcuts Integration:** Built-in URL builder (`?action=log&type=...&timer=...`) so you can log a wash in 1 tap from your **Action Button**, **Home Screen**, **Lock Screen**, or **Back Tap**.
