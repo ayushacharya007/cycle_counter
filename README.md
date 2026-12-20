@@ -59,6 +59,10 @@ The Geyser timer prompt can start the iPhone's native Clock timer through an App
 
 CycleCare opens the shortcut using Apple's `shortcuts://run-shortcut` URL scheme. See [Apple's guide to running a shortcut from a URL](https://support.apple.com/guide/shortcuts/apd624386f42/ios).
 
+### Washer timer: ring even when CycleCare is closed
+
+The Washer timer can also start the iPhone's native Clock timer. Set up a second Shortcut named exactly **CycleCare Washer Alarm** with **Get Numbers from Input** followed by **Start Timer**, using the number from the previous action as the duration in minutes. On an iPhone, leave **Also start the iPhone Clock timer** enabled in the Washer timer card; starting a preset, custom, or auto-start timer will then open the Shortcut with its duration.
+
 ---
 
 ## Local Verification

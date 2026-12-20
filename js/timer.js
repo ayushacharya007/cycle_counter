@@ -148,9 +148,10 @@ export function formatPresetMinutes(minutes) {
   return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
 }
 
-export function buildAppleTimerShortcutUrl(minutes) {
+export function buildAppleTimerShortcutUrl(minutes, applianceId = "geyser") {
   const params = new URLSearchParams();
-  params.set("name", "CycleCare Geyser Alarm");
+  const applianceName = applianceId === "washer" ? "Washer" : "Geyser";
+  params.set("name", `CycleCare ${applianceName} Alarm`);
   params.set("input", "text");
   params.set("text", String(minutes));
   return `shortcuts://run-shortcut?${params.toString()}`;

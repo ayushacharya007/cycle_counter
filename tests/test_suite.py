@@ -243,9 +243,12 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
         assert(formatDurationClock(3665) === "1:01:05", "clock format H:MM:SS");
         assert(formatPresetMinutes(90) === "1h 30m", "preset format 1h 30m");
         var appleTimerUrl = new URL(buildAppleTimerShortcutUrl(28));
-        assert(appleTimerUrl.searchParams.get("name") === "CycleCare Geyser Alarm", "native timer shortcut name");
+        assert(appleTimerUrl.searchParams.get("name") === "CycleCare Geyser Alarm", "geyser native timer shortcut name");
         assert(appleTimerUrl.searchParams.get("input") === "text", "native timer receives text input");
         assert(appleTimerUrl.searchParams.get("text") === "28", "native timer receives chosen minutes");
+        var washerAppleTimerUrl = new URL(buildAppleTimerShortcutUrl(45, "washer"));
+        assert(washerAppleTimerUrl.searchParams.get("name") === "CycleCare Washer Alarm", "washer native timer shortcut name");
+        assert(washerAppleTimerUrl.searchParams.get("text") === "45", "washer native timer receives chosen minutes");
 
         // 8. Smart Care Log analyzer, CRUD, and Insights
         var a1 = analyzeCareNote("Replaced inlet valve paid $35");

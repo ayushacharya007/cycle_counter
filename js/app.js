@@ -89,6 +89,13 @@ function isAppleMobileDevice() {
   );
 }
 
+function maybeStartAppleTimer(minutes, applianceId) {
+  const optionId = applianceId === "washer" ? "washer-native-alarm" : "geyser-native-alarm";
+  if (minutes > 0 && isAppleMobileDevice() && $(optionId).checked) {
+    window.location.href = buildAppleTimerShortcutUrl(minutes, applianceId);
+  }
+}
+
 function formatRelativeDate(timestamp, now = Date.now()) {
   if (typeof timestamp !== "number") return null;
   const diffMs = now - timestamp;
@@ -475,6 +482,7 @@ function renderTimerPresets() {
       );
       renderAll();
       startTimerLoop();
+      maybeStartAppleTimer(preset.minutes, app.id);
     });
     container.appendChild(btn);
   });
@@ -1120,6 +1128,9 @@ function handleLogWash({
   persist(next);
   renderAll();
   startTimerLoop();
+  if (applianceId === "washer" && source !== "shortcut") {
+    maybeStartAppleTimer(activeTimerMins, applianceId);
+  }
 
   const updatedApp = getActiveAppliance(state, applianceId);
   const prefix = source === "shortcut" ? "Shortcut logged" : updatedApp.machineName;
@@ -1156,6 +1167,7 @@ function handleIncomingUrlActions() {
 }
 
 function bindEvents() {
+  $("washer-native-alarm-option").hidden = !isAppleMobileDevice();
   $("geyser-native-alarm-option").hidden = !isAppleMobileDevice();
 
   // Appliance switcher
@@ -1211,16 +1223,13 @@ function bindEvents() {
     if (!input.reportValidity()) return;
 
     const minutes = Number(input.value);
-    const startAppleTimer = $("geyser-native-alarm").checked;
     $("modal-geyser-timer").hidden = true;
     handleLogWash({
       applianceId: "geyser",
       type: state.appliances.geyser.selectedType,
       timerMinutes: minutes
     });
-    if (startAppleTimer && isAppleMobileDevice()) {
-      window.location.href = buildAppleTimerShortcutUrl(minutes);
-    }
+    maybeStartAppleTimer(minutes, "geyser");
   });
 
   // Undo last
@@ -1303,6 +1312,7 @@ function bindEvents() {
     );
     renderAll();
     startTimerLoop();
+    maybeStartAppleTimer(mins, state.activeAppliance);
   });
 
   $("btn-save-custom-preset").addEventListener("click", () => {
