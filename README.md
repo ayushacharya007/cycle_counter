@@ -1,79 +1,138 @@
-# CycleCare — Washing Machine Cycle & Descale Tracker
+<div align="center">
+  <img src="icons/icon-192.png" alt="CycleCare app icon" width="112">
+  <h1>CycleCare</h1>
+  <p><strong>A calmer way to care for your washing machine.</strong><br>
+  Track washes, know when to descale, and keep every maintenance note in one place.</p>
+  <p>
+    <a href="https://ayushacharya007.github.io/cycle_counter/"><img src="https://img.shields.io/badge/OPEN%20CYCLECARE-Try%20the%20app-5B5FEF?style=for-the-badge" alt="Open CycleCare"></a>
+    <img src="https://img.shields.io/badge/WORKS-Offline-16A085?style=for-the-badge" alt="Works offline">
+    <img src="https://img.shields.io/badge/PRIVACY-On%20your%20device-2185D0?style=for-the-badge" alt="Your data stays on your device">
+  </p>
+</div>
 
-A free ($0), offline-ready, privacy-first Progressive Web App (PWA) designed for **iPhone 16 Pro Max** (and any phone or desktop browser) to track washing machine cycles and remind you when it's time to descale.
+> **Made for everyday use:** CycleCare is a free, privacy-first Progressive Web App (PWA). It works on iPhone, Android, and desktop—and keeps working offline after its first load.
 
-Live target URL (after enabling GitHub Pages):
-`https://ayushacharya007.github.io/cycle_counter/`
+## Jump to
+
+- [At a glance](#at-a-glance)
+- [How CycleCare works](#how-cyclecare-works)
+- [Features](#features)
+- [Get started on iPhone](#get-started-on-iphone)
+- [Create Apple Shortcuts](#create-apple-shortcuts)
+- [Publish with GitHub Pages](#publish-with-github-pages)
+- [Run and test locally](#run-and-test-locally)
+
+## At a glance
+
+| 🧺 Track | 🧼 Maintain | ⏱️ Time |
+|:---:|:---:|:---:|
+| Log wash cycles in a tap | Get timely descale reminders | Use presets or make a custom timer |
+
+## How CycleCare works
+
+```mermaid
+flowchart LR
+    A["Log a wash"] --> B["Cycle count updates"]
+    B --> C{"Reached a reminder?"}
+    C -- "Not yet" --> A
+    C -- "40 / 45 / 50 washes" --> D["Check care tips and descale"]
+    D --> E["Save the maintenance note"]
+    E --> A
+```
 
 ## Features
 
-- **Cycle Gauge & Threshold Alerts:** Visual progress ring + milestone bar with alerts at **40 (Remind)**, **45 (Warn)**, and **50 (Overdue)** cycles (all customizable in Settings).
-- **Care Log & Smart On-Device Insights:** Add dated notes for deep cleans, part replacements, repairs, or supplies—auto-detects category and cost (`Free / Warranty` vs `Paid`), generates a plain-English maintenance summary, shows categorized spending bars & cost-per-wash, and tracks routine machine health checks (drain filter, door gasket, inlet hose).
-- **1-Tap Logging & Undo:** Log cycles by type (`Normal`, `Quick`, `Heavy`, `Delicate`, `Hot`, `Eco`), undo accidental taps, and record descale resets with notes & full history.
-- **Custom & Preset Wash Timers:** Quick presets (`30m`, `45m`, `60m`, `90m`), custom hours/minutes input, saveable custom presets, pause/resume/`+5m`, and audio completion chime.
-- **iPhone 16 Pro Max Apple Shortcuts Integration:** Built-in URL builder (`?action=log&type=...&timer=...`) so you can log a wash in 1 tap from your **Action Button**, **Home Screen**, **Lock Screen**, or **Back Tap**.
-- **100% On-Device & Offline:** Works offline via Service Worker, supports Light/Dark/Auto themes, and exports/imports JSON backups.
+| | What you can do |
+|---|---|
+| 📊 **Cycle tracking** | See your progress at a glance, undo an accidental log, and customize reminders at **40 (Remind)**, **45 (Warn)**, and **50 (Overdue)** cycles. |
+| 🧺 **Wash log** | Record Normal, Quick, Heavy, Delicate, Hot, or Eco washes. Keep descale resets and notes in your history. |
+| 🛠️ **Care journal** | Track cleans, repairs, parts, supplies, and routine checks for the drain filter, door gasket, and inlet hose. See maintenance summaries and spending insights. |
+| ⏱️ **Flexible timers** | Start a 30, 45, 60, or 90-minute preset, create your own, pause/resume, or add five minutes. |
+| 📲 **Apple Shortcuts** | Log from a shortcut, Action Button, Home Screen, Lock Screen, or Back Tap. On iPhone, optionally start the Clock timer when a washer or geyser timer begins. |
+| 🌙 **Comfort and control** | Choose Light, Dark, or Auto theme. Export or import a JSON backup whenever you need one. |
+| 🔒 **Private and offline** | Your records stay on your device. The app is designed to work offline after it has loaded once. |
 
----
+## Get started on iPhone
 
-## Step-by-Step: Deploy for Free on GitHub Pages
+1. Open [CycleCare](https://ayushacharya007.github.io/cycle_counter/) in **Safari**.
+2. Tap **Share** (the square with an arrow) → **Add to Home Screen** → **Add**.
+3. Open CycleCare from your Home Screen and log your first wash.
 
-1. Go to [github.com/new](https://github.com/new) while signed in as `ayushacharya007`.
-2. Name the repository **`cycle_counter`** (Public, so GitHub Pages is 100% free). Do **not** initialize with a README or license.
-3. In your terminal inside `/Volumes/Code/Repo/cycle_counter`, push the code:
-   ```bash
-   git remote add origin https://github.com/ayushacharya007/cycle_counter.git
-   git push -u origin main
-   ```
-4. On GitHub, open your repository → **Settings** → **Pages**.
-5. Under **Build and deployment → Source**, choose **Deploy from a branch**.
-6. Select branch **`main`** and folder **`/ (root)`**, then click **Save**.
-7. Wait ~30–60 seconds and open:
-   `https://ayushacharya007.github.io/cycle_counter/`
+> **Important:** Safari and an installed Home Screen web app keep separate data on iPhone. Choose one place to log washes and stick with it—or use the Apple Shortcut consistently.
 
----
+## Create Apple Shortcuts
 
-## Step-by-Step: Install on iPhone 16 Pro Max & Setup Apple Shortcut
+### One-tap “Log Wash” shortcut
 
-### Option 1: Install as a Full-Screen App
-1. Open `https://ayushacharya007.github.io/cycle_counter/` in **Safari** on your iPhone.
-2. Tap **Share** (box with upward arrow) → **Add to Home Screen** → **Add**.
+This shortcut opens CycleCare and logs a wash. No variables or special permissions needed.
 
-### Option 2: 1-Tap Action Button / Apple Shortcut
-> **Important iOS Note:** Safari and Home Screen Web Apps store data separately on iOS. Pick one consistent habit—either always log via the **Apple Shortcut** (Safari) or always tap the **Home Screen App icon**.
+1. Open Apple's **Shortcuts** app and tap **+**.
+2. Tap **Add Action**, search for **Open URLs**, and select it.
+3. Tap the URL field and paste:
+   `https://ayushacharya007.github.io/cycle_counter/?action=log`
+4. Tap the shortcut name, rename it **Log Wash**, then tap **Done**.
+5. Tap the shortcut to test it. On iPhone 16 Pro Max, assign it under **Settings → Action Button → Shortcut → Log Wash**.
 
-1. Open the **Shortcuts** app on your iPhone → tap **+**.
-2. Add **Open URLs** → paste `https://ayushacharya007.github.io/cycle_counter/?action=log` (or build a custom URL inside the app's **Shortcuts** tab).
-3. *(Optional)* Add **Start Timer** (iPhone's native Clock timer) so an alarm rings even when your phone is locked.
-4. Name it **Log Wash**, then assign it in **Settings → Action Button → Shortcut**.
+You can also add the shortcut to your Home Screen, use it in a Shortcuts widget (including on the Lock Screen where available), or assign it to **Settings → Accessibility → Touch → Back Tap**. To log a particular wash type or use a timer, create a URL in CycleCare's **Shortcuts** tab and paste that URL into the same **Open URLs** action.
 
-### Geyser timer: ring even when CycleCare is closed
+### Let a timer ring while CycleCare is closed
 
-The Geyser timer prompt can start the iPhone's native Clock timer through an Apple Shortcut. This requires a one-time Shortcut setup; the in-app countdown continues to work independently.
+The optional Clock integration passes the timer length from CycleCare to a Shortcut, which starts a timer in Apple's **Clock** app. The in-app countdown works without this setup.
 
-1. In **Shortcuts**, create a shortcut named exactly **CycleCare Geyser Alarm**.
-2. Add **Get Numbers from Input**.
-3. Add **Start Timer**, using the number from the previous action as the duration in minutes.
-4. Save the shortcut. When prompted from CycleCare, allow iOS to open it.
-5. In CycleCare's Geyser tab, leave **Also start the iPhone Clock timer** enabled when logging a session. The duration you enter is passed to the Shortcut.
+#### Set up the Geyser timer shortcut
 
-CycleCare opens the shortcut using Apple's `shortcuts://run-shortcut` URL scheme. See [Apple's guide to running a shortcut from a URL](https://support.apple.com/guide/shortcuts/apd624386f42/ios).
+1. In **Shortcuts**, tap **+** and name the shortcut exactly "**CycleCare+Geyser+Alarm**".
+2. Tap **Add Action**, search for **Get Numbers from Input**, and add it.
+3. Tap that action's **Input** value and choose **Shortcut Input**.
+4. Add **Start Timer** from Apple's **Clock** app.
+5. In **Start Timer**, set the duration to the **Numbers** result from the previous action, with the unit set to **minutes**.
+6. Tap **Done**. In CycleCare's **Geyser** tab, leave **Also start the iPhone Clock timer** enabled. Allow iOS to open Shortcuts if it asks.
 
-### Washer timer: ring even when CycleCare is closed
+#### Set up the Washer timer shortcut
 
-The Washer timer can also start the iPhone's native Clock timer. Set up a second Shortcut named exactly **CycleCare Washer Alarm** with **Get Numbers from Input** followed by **Start Timer**, using the number from the previous action as the duration in minutes. On an iPhone, leave **Also start the iPhone Clock timer** enabled in the Washer timer card; starting a preset, custom, or auto-start timer will then open the Shortcut with its duration.
+1. Open Apple's **Shortcuts** app and tap **+** to create a new shortcut.
+2. Tap the shortcut name, enter exactly "**CycleCare+Washer+Alarm**", then tap **Done**.
+3. Tap **Add Action**, search for **Get Numbers from Input**, and select it.
+4. Tap the action's **Input** value and choose **Shortcut Input**.
+5. Tap **Add Action**, search for **Start Timer**, and select the action from Apple's **Clock** app.
+6. In **Start Timer**, tap the duration value and choose the **Numbers** result from **Get Numbers from Input**. Set the unit to **minutes**.
+7. Tap **Done** to save. In CycleCare's **Washer** timer card, leave **Also start the iPhone Clock timer** enabled. When starting a washer timer, allow iOS to open Shortcuts if asked.
+8. Test it by starting a washer preset or custom timer in CycleCare; the iPhone Clock timer should start with the same number of minutes.
 
----
+> **What is “Shortcut Input”?** CycleCare sends the duration as text. **Get Numbers from Input** turns it into a number, which **Start Timer** uses as minutes. Choose **Shortcut Input** for the first action and the **Numbers** result for the timer. You don't need to enable Share Sheet access or select a separate app to provide the input.
 
-## Local Verification
+```mermaid
+flowchart LR
+    A["CycleCare"] -->|"sends minutes as text"| B["Shortcut Input"]
+    B --> C["Get Numbers from Input"]
+    C -->|"number of minutes"| D["Clock: Start Timer"]
+```
 
-Run the automated test suite:
+CycleCare opens these shortcuts using Apple's `shortcuts://run-shortcut` URL scheme. See [Apple's guide to running a shortcut from a URL](https://support.apple.com/guide/shortcuts/apd624386f42/ios).
+
+## Publish with GitHub Pages
+
+This is a static website, so GitHub Pages can host it for free:
+
+1. Open the repository on GitHub and go to **Settings → Pages**.
+2. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
+3. Select branch **`main`** and folder **`/ (root)`**, then click **Save**.
+4. After GitHub finishes publishing, open `https://ayushacharya007.github.io/cycle_counter/`.
+
+For a fork or a differently named repository, the published address is usually `https://<your-username>.github.io/<repository-name>/`.
+
+## Run and test locally
+
+Run the automated tests:
+
 ```bash
 python3 -m unittest tests/test_suite.py -v
 ```
 
-Preview locally in your browser:
+Start a local web server:
+
 ```bash
 python3 -m http.server 8080
 ```
-Then visit `http://localhost:8080`.
+
+Then visit [http://localhost:8080](http://localhost:8080).
