@@ -1040,9 +1040,6 @@ function handleLogWash({
   persist(next);
   renderAll();
   startTimerLoop();
-  if (applianceId === "washer" && source !== "shortcut") {
-    maybeStartAppleTimer(activeTimerMins, applianceId);
-  }
 
   const updatedApp = getActiveAppliance(state, applianceId);
   const prefix = source === "shortcut" ? "Shortcut logged" : updatedApp.machineName;
@@ -1109,8 +1106,8 @@ function bindEvents() {
   };
 
   const openWasherTimerPrompt = () => {
-    $("washer-timer-hours").value = "0";
-    $("washer-timer-minutes").value = "0";
+    $("washer-timer-hours").value = "";
+    $("washer-timer-minutes").value = "";
     $("washer-timer-minutes").setCustomValidity("");
     $("washer-native-alarm").checked = true;
     $("modal-washer-timer").hidden = false;

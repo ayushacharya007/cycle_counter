@@ -74,15 +74,13 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
     def test_washer_timer_prompt_uses_hours_and_minutes_without_presets(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn('<label for="washer-timer-hours">Hours</label>', html)
-        self.assertIn(
-            'id="washer-timer-hours" type="number" min="0" max="12" step="1"',
-            html,
-        )
+        hours_input = re.search(r'<input id="washer-timer-hours"[^>]*>', html).group()
+        self.assertNotIn('value="0"', hours_input)
+        self.assertNotIn("required", hours_input)
         self.assertIn('<label for="washer-timer-minutes">Minutes</label>', html)
-        self.assertIn(
-            'id="washer-timer-minutes" type="number" min="0" max="59" step="1"',
-            html,
-        )
+        minutes_input = re.search(r'<input id="washer-timer-minutes"[^>]*>', html).group()
+        self.assertNotIn('value="0"', minutes_input)
+        self.assertNotIn("required", minutes_input)
         self.assertNotIn('id="timer-presets"', html)
         self.assertNotIn('id="custom-timer-box"', html)
         self.assertIn('<label for="geyser-timer-minutes">Timer duration (minutes)</label>', html)
@@ -260,6 +258,16 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
         assert(formatPresetMinutes(90) === "1h 30m", "preset format 1h 30m");
         assert(durationPartsToMinutes(0, 38) === 38, "washer timer accepts 38 minutes");
         assert(durationPartsToMinutes(1, 23) === 83, "washer timer accepts 1 hour 23 minutes");
+        assert(durationPartsToMinutes("", 24) === 24, "washer timer accepts blank hours");
+        assert(durationPartsToMinutes(1, "") === 60, "washer timer accepts blank minutes");
+        assert(durationPartsToMinutes("", "") === 0, "blank washer duration is rejected");
+        assert(durationPartsToMinutes(1, 24) === 84, "washer timer converts 1 hour 24 minutes to 84 minutes");
+        var combinedDuration = startTimerState({ minutes: durationPartsToMinutes(1, 24), now: t0 });
+        assert(combinedDuration.durationSec === 84 * 60, "washer timer keeps both duration fields");
+        assert(
+          formatDurationClock(getTimerSnapshot(combinedDuration, t0).remainingSec) === "1:24:00",
+          "washer countdown displays hours and minutes entered"
+        );
         assert(durationPartsToMinutes(2, 41) === 161, "washer timer accepts 2 hours 41 minutes");
         assert(durationPartsToMinutes(12, 0) === 720, "washer timer accepts the 12-hour maximum");
         assert(durationPartsToMinutes(12, 1) === 0, "washer timer rejects durations above 12 hours");
@@ -276,6 +284,8 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
         var washerAppleTimerUrl = new URL(buildAppleTimerShortcutUrl(45, "washer"));
         assert(washerAppleTimerUrl.searchParams.get("name") === "CycleCare Washer Alarm", "washer native timer shortcut name");
         assert(washerAppleTimerUrl.searchParams.get("text") === "45", "washer native timer receives chosen minutes");
+        var combinedDurationUrl = new URL(buildAppleTimerShortcutUrl(durationPartsToMinutes(1, 24), "washer"));
+        assert(combinedDurationUrl.searchParams.get("text") === "84", "washer native timer receives hours and minutes combined");
 
         // 8. Smart Care Log analyzer, CRUD, and Insights
         var a1 = analyzeCareNote("Replaced inlet valve paid $35");

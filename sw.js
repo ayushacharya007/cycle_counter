@@ -1,4 +1,4 @@
-const CACHE_NAME = "cyclecare-v6";
+const CACHE_NAME = "cyclecare-v7";
 const APP_SHELL = [
   "./",
   "./index.html",
