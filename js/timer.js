@@ -148,10 +148,21 @@ export function formatPresetMinutes(minutes) {
   return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
 }
 
-export function hoursToMinutes(hours) {
-  const value = Number(hours);
-  if (!Number.isFinite(value) || value <= 0 || value > 12) return 0;
-  return Math.round(value * 60);
+export function durationPartsToMinutes(hours, minutes) {
+  const hourValue = Number(hours);
+  const minuteValue = Number(minutes);
+  if (
+    !Number.isInteger(hourValue) ||
+    !Number.isInteger(minuteValue) ||
+    hourValue < 0 ||
+    hourValue > 12 ||
+    minuteValue < 0 ||
+    minuteValue > 59
+  ) {
+    return 0;
+  }
+  const totalMinutes = hourValue * 60 + minuteValue;
+  return totalMinutes <= 720 ? totalMinutes : 0;
 }
 
 export function buildAppleTimerShortcutUrl(minutes, applianceId = "geyser") {

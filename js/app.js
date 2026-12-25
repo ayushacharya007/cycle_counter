@@ -32,11 +32,11 @@ import {
 } from "./care.js";
 import {
   buildAppleTimerShortcutUrl,
+  durationPartsToMinutes,
   extendTimerState,
   formatDurationClock,
   formatPresetMinutes,
   getTimerSnapshot,
-  hoursToMinutes,
   pauseTimerState,
   playCompletionChime,
   resumeTimerState,
@@ -916,15 +916,19 @@ function renderShortcutBuilder() {
   $("sc-appliance-pill").textContent = app.machineName;
   $("lbl-sc-type").textContent = cfg.kind === "geyser" ? "Heating Mode" : "Wash Type";
   const timerInput = $("sc-timer");
-  const timerUnit = cfg.kind === "geyser" ? "minutes" : "hours";
+  const timerUnit = cfg.kind === "geyser" ? "minutes" : "hours and minutes";
   if (timerInput.dataset.unit !== timerUnit) {
     timerInput.value = "0";
+    $("sc-washer-hours").value = "0";
+    $("sc-washer-minutes").value = "0";
     timerInput.dataset.unit = timerUnit;
   }
-  $("lbl-sc-timer").textContent = `Also Start In-App Timer (${timerUnit})`;
-  timerInput.max = cfg.kind === "geyser" ? "720" : "12";
-  timerInput.step = cfg.kind === "geyser" ? "1" : "0.25";
-  timerInput.inputMode = cfg.kind === "geyser" ? "numeric" : "decimal";
+  $("lbl-sc-timer").textContent = "Also Start In-App Timer (minutes)";
+  $("sc-geyser-timer-input").hidden = cfg.kind !== "geyser";
+  $("sc-washer-timer-inputs").hidden = cfg.kind !== "washer";
+  timerInput.max = "720";
+  timerInput.step = "1";
+  timerInput.inputMode = "numeric";
 
   const select = $("sc-type");
   const prevVal = select.value;
@@ -939,7 +943,7 @@ function renderShortcutBuilder() {
 
   const timerMinutes =
     cfg.kind === "washer"
-      ? hoursToMinutes(timerInput.value)
+      ? durationPartsToMinutes($("sc-washer-hours").value, $("sc-washer-minutes").value)
       : Number.parseInt(timerInput.value, 10) || 0;
   const url = buildShortcutUrl(getLiveOrDeployedBaseUrl(), {
     appliance: app.id,
@@ -1105,11 +1109,12 @@ function bindEvents() {
   };
 
   const openWasherTimerPrompt = () => {
-    const input = $("washer-timer-hours");
-    input.value = "";
+    $("washer-timer-hours").value = "0";
+    $("washer-timer-minutes").value = "0";
+    $("washer-timer-minutes").setCustomValidity("");
     $("washer-native-alarm").checked = true;
     $("modal-washer-timer").hidden = false;
-    input.focus();
+    $("washer-timer-hours").focus();
   };
 
   const logCurrentAppliance = () => {
@@ -1125,11 +1130,20 @@ function bindEvents() {
   $("btn-cancel-washer-timer").addEventListener("click", () => {
     $("modal-washer-timer").hidden = true;
   });
+  ["washer-timer-hours", "washer-timer-minutes"].forEach((id) => {
+    $(id).addEventListener("input", () => $("washer-timer-minutes").setCustomValidity(""));
+  });
   $("btn-confirm-washer-timer").addEventListener("click", () => {
-    const input = $("washer-timer-hours");
-    if (!input.reportValidity()) return;
-
-    const minutes = hoursToMinutes(input.value);
+    const hoursInput = $("washer-timer-hours");
+    const minutesInput = $("washer-timer-minutes");
+    if (!hoursInput.reportValidity() || !minutesInput.reportValidity()) return;
+    const minutes = durationPartsToMinutes(hoursInput.value, minutesInput.value);
+    if (minutes === 0) {
+      minutesInput.setCustomValidity("Enter a duration greater than zero and no more than 12 hours.");
+      minutesInput.reportValidity();
+      return;
+    }
+    minutesInput.setCustomValidity("");
     $("modal-washer-timer").hidden = true;
     handleLogWash({
       applianceId: "washer",
@@ -1434,7 +1448,7 @@ function bindEvents() {
     const app = activeApp();
     const timerMinutes =
       app.kind === "washer"
-        ? hoursToMinutes($("sc-timer").value)
+        ? durationPartsToMinutes($("sc-washer-hours").value, $("sc-washer-minutes").value)
         : Number.parseInt($("sc-timer").value, 10) || 0;
     const url = buildShortcutUrl(getLiveOrDeployedBaseUrl(), {
       appliance: app.id,
@@ -1445,6 +1459,9 @@ function bindEvents() {
   };
   $("sc-type").addEventListener("change", updateShortcutUrlOnly);
   $("sc-timer").addEventListener("input", updateShortcutUrlOnly);
+  ["sc-washer-hours", "sc-washer-minutes"].forEach((id) => {
+    $(id).addEventListener("input", updateShortcutUrlOnly);
+  });
   $("btn-copy-shortcut-url").addEventListener("click", async () => {
     const url = $("shortcut-url-output").textContent;
     try {
@@ -1459,7 +1476,7 @@ function bindEvents() {
     const app = activeApp();
     const mins =
       app.kind === "washer"
-        ? hoursToMinutes($("sc-timer").value)
+        ? durationPartsToMinutes($("sc-washer-hours").value, $("sc-washer-minutes").value)
         : Number.parseInt($("sc-timer").value, 10) || 0;
     handleLogWash({
       applianceId: app.id,

@@ -1227,6 +1227,11 @@ html[data-theme="dark"] .btn-descale-cta.is-ready {
   gap: 10px;
 }
 
+.form-grid[hidden],
+.field-group[hidden] {
+  display: none;
+}
+
 .form-grid.three-col {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }

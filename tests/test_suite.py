@@ -71,11 +71,16 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
         missing = sorted(referenced - parser.ids)
         self.assertEqual(missing, [], f"IDs referenced in app.js but missing in index.html: {missing}")
 
-    def test_washer_timer_prompt_uses_hours_without_presets(self):
+    def test_washer_timer_prompt_uses_hours_and_minutes_without_presets(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        self.assertIn('<label for="washer-timer-hours">Timer duration (hours)</label>', html)
+        self.assertIn('<label for="washer-timer-hours">Hours</label>', html)
         self.assertIn(
-            'id="washer-timer-hours" type="number" min="0.25" max="12" step="0.25"',
+            'id="washer-timer-hours" type="number" min="0" max="12" step="1"',
+            html,
+        )
+        self.assertIn('<label for="washer-timer-minutes">Minutes</label>', html)
+        self.assertIn(
+            'id="washer-timer-minutes" type="number" min="0" max="59" step="1"',
             html,
         )
         self.assertNotIn('id="timer-presets"', html)
@@ -253,10 +258,17 @@ class CycleCareStaticAndLogicTests(unittest.TestCase):
 
         assert(formatDurationClock(3665) === "1:01:05", "clock format H:MM:SS");
         assert(formatPresetMinutes(90) === "1h 30m", "preset format 1h 30m");
-        assert(hoursToMinutes(3) === 180, "washer timer converts 3 hours to 180 minutes");
-        assert(hoursToMinutes(1.5) === 90, "washer timer converts fractional hours");
-        assert(hoursToMinutes(0.25) === 15, "washer timer supports quarter-hour increments");
-        assert(hoursToMinutes(12.25) === 0, "washer timer rejects durations above 12 hours");
+        assert(durationPartsToMinutes(0, 38) === 38, "washer timer accepts 38 minutes");
+        assert(durationPartsToMinutes(1, 23) === 83, "washer timer accepts 1 hour 23 minutes");
+        assert(durationPartsToMinutes(2, 41) === 161, "washer timer accepts 2 hours 41 minutes");
+        assert(durationPartsToMinutes(12, 0) === 720, "washer timer accepts the 12-hour maximum");
+        assert(durationPartsToMinutes(12, 1) === 0, "washer timer rejects durations above 12 hours");
+        assert(durationPartsToMinutes(0, 0) === 0, "washer timer rejects a zero duration");
+        var washerTimerUrl = buildShortcutUrl(
+          "https://ayushacharya007.github.io/cycle_counter/",
+          { type: "Normal", timerMinutes: durationPartsToMinutes(2, 41) }
+        );
+        assert(washerTimerUrl.indexOf("timer=161") >= 0, "washer hours and minutes become total shortcut minutes");
         var appleTimerUrl = new URL(buildAppleTimerShortcutUrl(28));
         assert(appleTimerUrl.searchParams.get("name") === "CycleCare Geyser Alarm", "geyser native timer shortcut name");
         assert(appleTimerUrl.searchParams.get("input") === "text", "native timer receives text input");
