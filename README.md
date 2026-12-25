@@ -1,8 +1,8 @@
 <div align="center">
   <img src="icons/icon-192.png" alt="CycleCare app icon" width="112">
   <h1>CycleCare</h1>
-  <p><strong>A calmer way to care for your washing machine.</strong><br>
-  Track washes, know when to descale, and keep every maintenance note in one place.</p>
+  <p><strong>A calmer way to care for your washer and geyser.</strong><br>
+  Track wash cycles and heating sessions, set reminders, and keep maintenance notes in one place.</p>
   <p>
     <a href="https://ayushacharya007.github.io/cycle_counter/"><img src="https://img.shields.io/badge/OPEN%20CYCLECARE-Try%20the%20app-5B5FEF?style=for-the-badge" alt="Open CycleCare"></a>
     <img src="https://img.shields.io/badge/WORKS-Offline-16A085?style=for-the-badge" alt="Works offline">
@@ -24,30 +24,31 @@
 
 ## At a glance
 
-| 🧺 Track | 🧼 Maintain | ⏱️ Time |
+| 🧺 Track appliances | 🧼 Maintain | ⏱️ Time |
 |:---:|:---:|:---:|
-| Log wash cycles and enter run time as hours and minutes | Get timely descale reminders | Start a simple, adjustable timer |
+| Count washer cycles and geyser heating sessions | Get washer descale and geyser service reminders | Set washer time in hours and minutes, geyser time in minutes |
 
 ## How CycleCare works
 
 ```mermaid
 flowchart LR
-    A["Log a wash"] --> B["Cycle count updates"]
-    B --> C{"Reached a reminder?"}
-    C -- "Not yet" --> A
-    C -- "40 / 45 / 50 washes" --> D["Check care tips and descale"]
-    D --> E["Save the maintenance note"]
-    E --> A
+    A["Choose an appliance"] --> B{"Washer or geyser?"}
+    B -- "Washer" --> C["Log a wash and set its time in hours and minutes"]
+    B -- "Geyser" --> D["Log a heating session and set its time in minutes"]
+    C --> E["Washer cycle count and descale reminders"]
+    D --> F["Geyser session count and service reminders"]
+    E --> G["Record care and review history"]
+    F --> G
 ```
 
 ## Features
 
 | | What you can do |
 |---|---|
-| 📊 **Cycle tracking** | See your progress at a glance, undo an accidental log, and customize reminders at **40 (Remind)**, **45 (Warn)**, and **50 (Overdue)** cycles. |
-| 🧺 **Wash log** | Record Normal, Quick, Heavy, Delicate, Hot, or Eco washes. Keep descale resets and notes in your history. |
-| 🛠️ **Care journal** | Track cleans, repairs, parts, supplies, and routine checks for the drain filter, door gasket, and inlet hose. See maintenance summaries and spending insights. |
-| ⏱️ **Simple timers** | Enter the washer run time as hours and minutes (for example, 2 hours 41 minutes), or the geyser run time in minutes. Pause/resume either timer or add five minutes. |
+| 📊 **Washer tracking** | Count Normal, Quick, Heavy, Delicate, Hot, or Eco wash cycles. Undo an accidental log and customize descale reminders (defaults: **40 Remind**, **45 Warn**, **50 Overdue** cycles). |
+| 🔥 **Geyser tracking** | Log each time the geyser is switched on, track heating sessions, and customize service reminders (defaults: **365**, **730**, and **1095** sessions). Log geyser flushing and anode checks in its history. |
+| 🛠️ **Care journal** | Track cleans, repairs, parts, supplies, and routine checks for the selected appliance. Washer checks include the drain filter, door gasket, and inlet hose. Review maintenance summaries and spending insights. |
+| ⏱️ **Simple timers** | Enter washer duration as hours and minutes (for example, 2 hours 41 minutes) and geyser duration in minutes. Pause/resume either timer or add five minutes. The geyser timer reminds you to switch it off; it does not control the appliance. |
 | 📲 **Apple Shortcuts** | Log from a shortcut, Action Button, Home Screen, Lock Screen, or Back Tap. On iPhone, optionally start the Clock timer when a washer or geyser timer begins. |
 | 🌙 **Comfort and control** | Choose Light, Dark, or Auto theme. Export or import a JSON backup whenever you need one. |
 | 🔒 **Private and offline** | Your records stay on your device. The app is designed to work offline after it has loaded once. |
@@ -56,9 +57,9 @@ flowchart LR
 
 1. Open [CycleCare](https://ayushacharya007.github.io/cycle_counter/) in **Safari**.
 2. Tap **Share** (the square with an arrow) → **Add to Home Screen** → **Add**.
-3. Open CycleCare from your Home Screen and log your first wash.
+3. Open CycleCare from your Home Screen, choose **Washer** or **Geyser**, and log your first cycle or heating session.
 
-> **Important:** Safari and an installed Home Screen web app keep separate data on iPhone. Choose one place to log washes and stick with it—or use the Apple Shortcut consistently.
+> **Important:** Safari and an installed Home Screen web app keep separate data on iPhone. Choose one place to log appliance activity and stick with it—or use Apple Shortcuts consistently.
 
 ## Create Apple Shortcuts
 
@@ -74,6 +75,14 @@ This shortcut opens CycleCare and logs a wash. No variables or special permissio
 5. Tap the shortcut to test it. On iPhone 16 Pro Max, assign it under **Settings → Action Button → Shortcut → Log Wash**.
 
 You can also add the shortcut to your Home Screen, use it in a Shortcuts widget (including on the Lock Screen where available), or assign it to **Settings → Accessibility → Touch → Back Tap**. To log a particular wash type or use a timer, create a URL in CycleCare's **Shortcuts** tab and paste that URL into the same **Open URLs** action.
+
+### One-tap “Log Geyser ON” shortcut
+
+This shortcut opens CycleCare and logs a geyser heating session:
+
+1. Create a shortcut with an **Open URLs** action.
+2. Use this URL: `https://ayushacharya007.github.io/cycle_counter/?appliance=geyser&action=log`
+3. Name the shortcut **Log Geyser ON**. To include an in-app timer, choose **Geyser** in CycleCare's **Shortcuts** tab, enter the timer duration in minutes, and copy the generated URL instead.
 
 ### Let a timer ring while CycleCare is closed
 
