@@ -26,7 +26,7 @@
 
 | 🧺 Track | 🧼 Maintain | ⏱️ Time |
 |:---:|:---:|:---:|
-| Log wash cycles in a tap | Get timely descale reminders | Use presets or make a custom timer |
+| Log wash cycles and set a run time in hours | Get timely descale reminders | Start a simple, adjustable timer |
 
 ## How CycleCare works
 
@@ -47,7 +47,7 @@ flowchart LR
 | 📊 **Cycle tracking** | See your progress at a glance, undo an accidental log, and customize reminders at **40 (Remind)**, **45 (Warn)**, and **50 (Overdue)** cycles. |
 | 🧺 **Wash log** | Record Normal, Quick, Heavy, Delicate, Hot, or Eco washes. Keep descale resets and notes in your history. |
 | 🛠️ **Care journal** | Track cleans, repairs, parts, supplies, and routine checks for the drain filter, door gasket, and inlet hose. See maintenance summaries and spending insights. |
-| ⏱️ **Flexible timers** | Start a 30, 45, 60, or 90-minute preset, create your own, pause/resume, or add five minutes. |
+| ⏱️ **Simple timers** | Enter the washer run time in hours (including quarter-hour increments), or the geyser run time in minutes. Pause/resume either timer or add five minutes. |
 | 📲 **Apple Shortcuts** | Log from a shortcut, Action Button, Home Screen, Lock Screen, or Back Tap. On iPhone, optionally start the Clock timer when a washer or geyser timer begins. |
 | 🌙 **Comfort and control** | Choose Light, Dark, or Auto theme. Export or import a JSON backup whenever you need one. |
 | 🔒 **Private and offline** | Your records stay on your device. The app is designed to work offline after it has loaded once. |
@@ -96,14 +96,14 @@ The optional Clock integration passes the timer length from CycleCare to a Short
 4. Tap the action's **Input** value and choose **Shortcut Input**.
 5. Tap **Add Action**, search for **Start Timer**, and select the action from Apple's **Clock** app.
 6. In **Start Timer**, tap the duration value and choose the **Numbers** result from **Get Numbers from Input**. Set the unit to **minutes**.
-7. Tap **Done** to save. In CycleCare's **Washer** timer card, leave **Also start the iPhone Clock timer** enabled. When starting a washer timer, allow iOS to open Shortcuts if asked.
-8. Test it by starting a washer preset or custom timer in CycleCare; the iPhone Clock timer should start with the same number of minutes.
+7. Tap **Done** to save. In CycleCare's washer timer prompt, leave **Also start the iPhone Clock timer** enabled. When starting a washer timer, allow iOS to open Shortcuts if asked.
+8. Test it by starting a washer timer in CycleCare; the app converts the hours you entered to minutes for the iPhone Clock timer.
 
-> **What is “Shortcut Input”?** CycleCare sends the duration as text. **Get Numbers from Input** turns it into a number, which **Start Timer** uses as minutes. Choose **Shortcut Input** for the first action and the **Numbers** result for the timer. You don't need to enable Share Sheet access or select a separate app to provide the input.
+> **What is “Shortcut Input”?** CycleCare sends the duration as text. For a washer, CycleCare converts the hours you entered to minutes before sending them; for a geyser, the entered minutes are sent as-is. **Get Numbers from Input** turns that text into a number for **Start Timer**. Choose **Shortcut Input** for the first action and the **Numbers** result for the timer. You don't need to enable Share Sheet access or select a separate app to provide the input.
 
 ```mermaid
 flowchart LR
-    A["CycleCare"] -->|"sends minutes as text"| B["Shortcut Input"]
+    A["CycleCare"] -->|"sends duration as text"| B["Shortcut Input"]
     B --> C["Get Numbers from Input"]
     C -->|"number of minutes"| D["Clock: Start Timer"]
 ```

@@ -227,31 +227,16 @@
           </div>
         </article>
 
-        <!-- Washer Timer Card -->
-        <article id="timer-card" class="card timer-card">
+        <!-- Active washer timer status -->
+        <article id="timer-card" class="card timer-card" hidden>
           <div class="section-head">
             <div>
-              <h2 id="timer-title">Wash Timer</h2>
-              <p id="timer-subtitle" class="muted-meta">Track different cycle durations</p>
+              <h2>Washer Timer</h2>
+              <p class="muted-meta">Time remaining for this wash</p>
             </div>
-            <label class="switch-label" for="toggle-auto-timer">
-              <span id="timer-auto-label">Auto-start</span>
-              <input id="toggle-auto-timer" type="checkbox" class="switch-input" />
-              <span class="switch-track" aria-hidden="true"></span>
-            </label>
           </div>
-          <div id="washer-native-alarm-option" hidden>
-            <label class="switch-label" for="washer-native-alarm">
-              <span>Also start the iPhone Clock timer</span>
-              <input id="washer-native-alarm" type="checkbox" class="switch-input" checked />
-              <span class="switch-track" aria-hidden="true"></span>
-            </label>
-            <p class="muted-meta">Requires the one-time “CycleCare Washer Alarm” Shortcut setup.</p>
-          </div>
-          <p id="timer-kwh-hint" class="timer-kwh-hint" hidden></p>
 
-          <!-- Active Timer View -->
-          <div id="timer-active-panel" class="timer-active-panel" hidden>
+          <div id="timer-active-panel" class="timer-active-panel">
             <div class="timer-display-row">
               <div>
                 <div id="timer-countdown" class="timer-countdown">00:00</div>
@@ -268,35 +253,9 @@
               <button id="btn-timer-stop" class="btn-danger-ghost" type="button">Stop</button>
             </div>
           </div>
-
-          <!-- Preset & Custom Timer Picker -->
-          <div id="timer-picker-panel" class="timer-picker-panel">
-            <div id="timer-presets" class="timer-presets"></div>
-
-            <div id="custom-timer-box" class="custom-timer-box" hidden>
-              <div class="custom-timer-inputs">
-                <div class="field-group">
-                  <label for="custom-hours">Hours</label>
-                  <input id="custom-hours" type="number" min="0" max="12" value="0" inputmode="numeric" />
-                </div>
-                <div class="field-group">
-                  <label for="custom-minutes">Minutes</label>
-                  <input id="custom-minutes" type="number" min="1" max="720" value="55" inputmode="numeric" />
-                </div>
-                <div class="field-group field-grow">
-                  <label for="custom-label">Label (optional)</label>
-                  <input id="custom-label" type="text" maxlength="20" placeholder="e.g. Bedding" />
-                </div>
-              </div>
-              <div class="custom-timer-actions">
-                <button id="btn-start-custom-timer" class="btn-accent" type="button">Start Custom Timer</button>
-                <button id="btn-save-custom-preset" class="btn-secondary" type="button">Save Preset</button>
-              </div>
-            </div>
-          </div>
         </article>
 
-        <!-- Active geyser timer status; the wash timer picker remains Washer-only. -->
+        <!-- Active geyser timer status -->
         <article id="geyser-timer-card" class="card timer-card" hidden>
           <div class="section-head">
             <div>
@@ -543,8 +502,8 @@
               <select id="sc-type"></select>
             </div>
             <div class="field-group">
-              <label for="sc-timer">Also Start In-App Timer (min)</label>
-              <input id="sc-timer" type="number" min="0" max="720" value="0" placeholder="0 = none" inputmode="numeric" />
+              <label id="lbl-sc-timer" for="sc-timer">Also Start In-App Timer (hours)</label>
+              <input id="sc-timer" type="number" min="0" max="12" step="0.25" value="0" placeholder="0 = none" inputmode="decimal" />
             </div>
           </div>
 
@@ -653,14 +612,6 @@
         </article>
 
         <article class="card">
-          <div class="section-head">
-            <h2>Saved Timer Presets</h2>
-            <span class="muted-meta">Tap × to remove</span>
-          </div>
-          <div id="settings-presets-list" class="preset-manage-list"></div>
-        </article>
-
-        <article class="card">
           <h2>Starting Count &amp; Backup</h2>
           <p class="muted-meta">Everything stays 100% on your device. Export occasionally for safekeeping.</p>
           <div class="form-stack">
@@ -721,6 +672,30 @@
         <span>Settings</span>
       </button>
     </nav>
+  </div>
+
+  <!-- Washer session timer prompt -->
+  <div id="modal-washer-timer" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-washer-timer-title" hidden>
+    <div class="modal-sheet">
+      <h2 id="modal-washer-timer-title">Log Wash Cycle</h2>
+      <p class="body-copy">How long should the washer run?</p>
+      <div class="field-group">
+        <label for="washer-timer-hours">Timer duration (hours)</label>
+        <input id="washer-timer-hours" type="number" min="0.25" max="12" step="0.25" required inputmode="decimal" placeholder="e.g. 2.5" />
+      </div>
+      <div id="washer-native-alarm-option" hidden>
+        <label class="switch-row" for="washer-native-alarm">
+          <span>Also start the iPhone Clock timer</span>
+          <input id="washer-native-alarm" type="checkbox" class="switch-input" checked />
+          <span class="switch-track" aria-hidden="true"></span>
+        </label>
+        <p class="muted-meta">Requires the one-time “CycleCare Washer Alarm” Shortcut setup.</p>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-cancel-washer-timer" class="btn-secondary" type="button">Cancel</button>
+        <button id="btn-confirm-washer-timer" class="btn-accent" type="button">Log &amp; Start Timer</button>
+      </div>
+    </div>
   </div>
 
   <!-- Geyser session timer prompt -->

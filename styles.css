@@ -1019,60 +1019,6 @@ html[data-theme="dark"] .btn-descale-cta.is-ready {
   transform: translateX(18px);
 }
 
-/* Wash Timer */
-.timer-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.timer-preset-btn {
-  border: 1px solid var(--border-strong);
-  background: var(--surface-muted);
-  color: var(--text-primary);
-  border-radius: 14px;
-  padding: 9px 13px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.timer-preset-btn.selected {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.timer-preset-btn.is-custom-toggle {
-  border-style: dashed;
-}
-
-.custom-timer-box {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.custom-timer-box[hidden] {
-  display: none;
-}
-
-.custom-timer-inputs {
-  display: grid;
-  grid-template-columns: 82px 88px minmax(0, 1fr);
-  gap: 8px;
-}
-
-.custom-timer-actions {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 8px;
-}
-
 .timer-active-panel {
   display: flex;
   flex-direction: column;
@@ -1350,34 +1296,6 @@ html[data-theme="dark"] .btn-descale-cta.is-ready {
 
 .field-grow {
   flex: 1;
-}
-
-.preset-manage-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.preset-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px 6px 12px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  font-size: 0.82rem;
-  font-weight: 600;
-}
-
-.preset-tag button {
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: 1rem;
-  line-height: 1;
-  padding: 0 2px;
 }
 
 /* Bottom Floating Navigation */
@@ -1771,13 +1689,6 @@ html[data-theme="dark"] .pill-paid {
   color: var(--accent);
 }
 
-.timer-kwh-hint {
-  margin: -4px 0 10px;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--accent);
-}
-
 .care-scope-toggle {
   margin-bottom: 12px;
 }
@@ -1800,12 +1711,6 @@ html[data-theme="dark"] .pill-paid {
 
 /* Responsive tweaks for smaller phones */
 @media (max-width: 390px) {
-  .custom-timer-inputs {
-    grid-template-columns: 1fr 1fr;
-  }
-  .custom-timer-inputs .field-grow {
-    grid-column: 1 / -1;
-  }
   .form-grid.three-col {
     grid-template-columns: 1fr;
   }

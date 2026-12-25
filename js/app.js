@@ -2,7 +2,6 @@ import {
   APPLIANCE_CONFIGS,
   DEFAULT_FALLBACK_URL,
   addCareLog,
-  addCustomPreset,
   buildShortcutUrl,
   computeCycleStatus,
   computeHistoryStats,
@@ -16,7 +15,6 @@ import {
   normalizeState,
   parseShortcutParams,
   recordDescale,
-  removePreset,
   saveState,
   setManualCount,
   switchAppliance,
@@ -38,6 +36,7 @@ import {
   formatDurationClock,
   formatPresetMinutes,
   getTimerSnapshot,
+  hoursToMinutes,
   pauseTimerState,
   playCompletionChime,
   resumeTimerState,
@@ -56,7 +55,6 @@ const BRAND_ICON_PATHS = {
 
 let state = loadState();
 let currentView = "home";
-let showCustomTimerBox = false;
 let timerIntervalId = null;
 const chimePlayedForEndAt = { washer: null, geyser: null };
 let careFilter = "all";
@@ -300,14 +298,10 @@ function renderHeroAndStatus() {
   $("btn-descale-label").textContent = cfg.serviceButton;
   $("btn-undo-wash").disabled = app.currentCount <= 0 && app.washHistory.length === 0;
   $("btn-open-descale").classList.toggle("is-ready", app.currentCount >= thresholds.remind);
-  const sessionLabel =
-    app.selectedType || (cfg.kind === "geyser" ? "heating session" : "Normal");
   $("log-subtext").textContent =
     cfg.kind === "geyser"
       ? "Choose a timer duration when logging"
-      : app.autoStartTimer
-        ? `Logs ${sessionLabel} + starts ${formatPresetMinutes(app.selectedPresetMinutes)} timer`
-        : `Counts as ${sessionLabel} ${cfg.unitSingular}`;
+      : "Choose a timer duration when logging";
 
   renderSessionTypeChips(app, cfg);
 }
@@ -348,40 +342,16 @@ function renderTimerPanel() {
     return;
   }
   $("geyser-timer-card").hidden = true;
-  timerCard.hidden = false;
-
-  $("timer-title").textContent = cfg.timerTitle;
-  $("timer-subtitle").textContent = cfg.timerSubtitle;
-  $("timer-auto-label").textContent = cfg.autoTimerHint;
-  $("toggle-auto-timer").checked = Boolean(app.autoStartTimer);
-
-  const wattage = Number(app.settings.wattage) || 0;
-  const kwhHint = $("timer-kwh-hint");
-  if (wattage > 0) {
-    const mins = app.selectedPresetMinutes || cfg.defaultPresetMinutes;
-    const estKwh = ((wattage / 1000) * (mins / 60)).toFixed(2);
-    kwhHint.hidden = false;
-    kwhHint.textContent = `At ${wattage}W: ${formatPresetMinutes(mins)} uses ~${estKwh} kWh`;
-  } else {
-    kwhHint.hidden = true;
-  }
 
   const snap = getTimerSnapshot(app.timer);
   const hero = $("hero-card");
   hero.classList.toggle("is-washing", snap.status === "running");
 
   const activePanel = $("timer-active-panel");
-  const pickerPanel = $("timer-picker-panel");
+  timerCard.hidden = snap.status === "idle";
+  activePanel.hidden = timerCard.hidden;
+  if (timerCard.hidden) return;
 
-  if (snap.status === "idle") {
-    activePanel.hidden = true;
-    pickerPanel.hidden = false;
-    renderTimerPresets();
-    return;
-  }
-
-  activePanel.hidden = false;
-  pickerPanel.hidden = true;
   $("timer-countdown").textContent = formatDurationClock(snap.remainingSec);
   $("timer-progress-fill").style.width = `${snap.progressPct.toFixed(1)}%`;
 
@@ -449,55 +419,6 @@ function renderGeyserTimerPanel() {
     $("btn-geyser-timer-plus5").hidden = true;
     $("btn-geyser-timer-stop").textContent = "Dismiss";
   }
-}
-
-function renderTimerPresets() {
-  const app = activeApp();
-  const cfg = activeConfig();
-  const container = $("timer-presets");
-  container.innerHTML = "";
-
-  app.settings.presets.forEach((preset) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "timer-preset-btn";
-    if (!showCustomTimerBox && app.selectedPresetMinutes === preset.minutes) {
-      btn.classList.add("selected");
-    }
-    const timeText = formatPresetMinutes(preset.minutes);
-    btn.textContent = preset.label ? `${timeText} · ${preset.label}` : timeText;
-
-    btn.addEventListener("click", () => {
-      showCustomTimerBox = false;
-      $("custom-timer-box").hidden = true;
-      const timerLabel = preset.label
-        ? `${preset.label} (${timeText})`
-        : `${timeText} ${cfg.runVerb}`;
-      persist(
-        updateAppliance(state, app.id, (cur) => ({
-          ...cur,
-          selectedPresetMinutes: preset.minutes,
-          timer: startTimerState({ minutes: preset.minutes, label: timerLabel })
-        }))
-      );
-      renderAll();
-      startTimerLoop();
-      maybeStartAppleTimer(preset.minutes, app.id);
-    });
-    container.appendChild(btn);
-  });
-
-  const customBtn = document.createElement("button");
-  customBtn.type = "button";
-  customBtn.className = "timer-preset-btn is-custom-toggle";
-  if (showCustomTimerBox) customBtn.classList.add("selected");
-  customBtn.textContent = "Custom…";
-  customBtn.addEventListener("click", () => {
-    showCustomTimerBox = !showCustomTimerBox;
-    $("custom-timer-box").hidden = !showCustomTimerBox;
-    renderTimerPresets();
-  });
-  container.appendChild(customBtn);
 }
 
 function toDateInputValue(timestamp = Date.now()) {
@@ -994,6 +915,16 @@ function renderShortcutBuilder() {
   const cfg = activeConfig();
   $("sc-appliance-pill").textContent = app.machineName;
   $("lbl-sc-type").textContent = cfg.kind === "geyser" ? "Heating Mode" : "Wash Type";
+  const timerInput = $("sc-timer");
+  const timerUnit = cfg.kind === "geyser" ? "minutes" : "hours";
+  if (timerInput.dataset.unit !== timerUnit) {
+    timerInput.value = "0";
+    timerInput.dataset.unit = timerUnit;
+  }
+  $("lbl-sc-timer").textContent = `Also Start In-App Timer (${timerUnit})`;
+  timerInput.max = cfg.kind === "geyser" ? "720" : "12";
+  timerInput.step = cfg.kind === "geyser" ? "1" : "0.25";
+  timerInput.inputMode = cfg.kind === "geyser" ? "numeric" : "decimal";
 
   const select = $("sc-type");
   const prevVal = select.value;
@@ -1006,7 +937,10 @@ function renderShortcutBuilder() {
   });
   select.value = cfg.sessionTypes.includes(prevVal) ? prevVal : cfg.defaultType;
 
-  const timerMinutes = Number.parseInt($("sc-timer").value, 10) || 0;
+  const timerMinutes =
+    cfg.kind === "washer"
+      ? hoursToMinutes(timerInput.value)
+      : Number.parseInt(timerInput.value, 10) || 0;
   const url = buildShortcutUrl(getLiveOrDeployedBaseUrl(), {
     appliance: app.id,
     type: select.value,
@@ -1034,30 +968,6 @@ function renderSettingsView() {
   $("set-sound").checked = Boolean(state.globalSettings.soundEnabled);
   $("set-manual-count").value = app.currentCount;
 
-  const list = $("settings-presets-list");
-  list.innerHTML = "";
-  app.settings.presets.forEach((preset) => {
-    const tag = document.createElement("span");
-    tag.className = "preset-tag";
-
-    const label = document.createElement("span");
-    const dur = formatPresetMinutes(preset.minutes);
-    label.textContent = preset.label ? `${dur} · ${preset.label}` : dur;
-    tag.appendChild(label);
-
-    if (app.settings.presets.length > 1) {
-      const rm = document.createElement("button");
-      rm.type = "button";
-      rm.setAttribute("aria-label", `Remove ${dur} preset`);
-      rm.textContent = "×";
-      rm.addEventListener("click", () => {
-        persist(removePreset(state, preset.id));
-        renderAll();
-      });
-      tag.appendChild(rm);
-    }
-    list.appendChild(tag);
-  });
 }
 
 function renderAll() {
@@ -1101,12 +1011,7 @@ function handleLogWash({
   const appBefore = getActiveAppliance(working, applianceId);
   const cfg = getApplianceConfig(applianceId);
   const chosenType = type || appBefore.selectedType || cfg.defaultType;
-  const activeTimerMins =
-    timerMinutes && timerMinutes > 0
-      ? timerMinutes
-      : cfg.kind === "washer" && appBefore.autoStartTimer
-        ? appBefore.selectedPresetMinutes || cfg.defaultPresetMinutes
-        : null;
+  const activeTimerMins = timerMinutes && timerMinutes > 0 ? timerMinutes : null;
 
   let next = logWashCycle(working, {
     applianceId,
@@ -1120,7 +1025,10 @@ function handleLogWash({
       selectedPresetMinutes: activeTimerMins,
       timer: startTimerState({
         minutes: activeTimerMins,
-        label: `${chosenType} (${formatPresetMinutes(activeTimerMins)})`
+        label:
+          cfg.kind === "washer"
+            ? `${formatPresetMinutes(activeTimerMins)} Wash`
+            : `${chosenType} (${formatPresetMinutes(activeTimerMins)})`
       })
     }));
   }
@@ -1141,13 +1049,6 @@ function handleLogWash({
       showToast("Last entry undone");
     }
   });
-}
-
-function readCustomMinutesInput() {
-  const hours = Math.max(0, Number.parseInt($("custom-hours").value, 10) || 0);
-  const mins = Math.max(0, Number.parseInt($("custom-minutes").value, 10) || 0);
-  const total = Math.min(720, hours * 60 + mins);
-  return total > 0 ? total : activeConfig().defaultPresetMinutes;
 }
 
 function handleIncomingUrlActions() {
@@ -1174,8 +1075,6 @@ function bindEvents() {
   ["washer", "geyser"].forEach((id) => {
     $(`switch-${id}`).addEventListener("click", () => {
       if (state.activeAppliance === id) return;
-      showCustomTimerBox = false;
-      $("custom-timer-box").hidden = true;
       resetCareForm();
       persist(switchAppliance(state, id));
       renderAll();
@@ -1205,16 +1104,40 @@ function bindEvents() {
     input.focus();
   };
 
+  const openWasherTimerPrompt = () => {
+    const input = $("washer-timer-hours");
+    input.value = "";
+    $("washer-native-alarm").checked = true;
+    $("modal-washer-timer").hidden = false;
+    input.focus();
+  };
+
   const logCurrentAppliance = () => {
     if (state.activeAppliance === "geyser") {
       openGeyserTimerPrompt();
       return;
     }
-    handleLogWash({ applianceId: state.activeAppliance, type: activeApp().selectedType });
+    openWasherTimerPrompt();
   };
 
   // Primary Log button
   $("btn-log-wash").addEventListener("click", logCurrentAppliance);
+  $("btn-cancel-washer-timer").addEventListener("click", () => {
+    $("modal-washer-timer").hidden = true;
+  });
+  $("btn-confirm-washer-timer").addEventListener("click", () => {
+    const input = $("washer-timer-hours");
+    if (!input.reportValidity()) return;
+
+    const minutes = hoursToMinutes(input.value);
+    $("modal-washer-timer").hidden = true;
+    handleLogWash({
+      applianceId: "washer",
+      type: state.appliances.washer.selectedType,
+      timerMinutes: minutes
+    });
+    maybeStartAppleTimer(minutes, "washer");
+  });
   $("btn-cancel-geyser-timer").addEventListener("click", () => {
     $("modal-geyser-timer").hidden = true;
   });
@@ -1287,45 +1210,6 @@ function bindEvents() {
   });
 
   // Timer controls
-  $("toggle-auto-timer").addEventListener("change", (e) => {
-    persist(
-      updateAppliance(state, state.activeAppliance, (cur) => ({
-        ...cur,
-        autoStartTimer: e.target.checked
-      }))
-    );
-    renderHeroAndStatus();
-  });
-
-  $("btn-start-custom-timer").addEventListener("click", () => {
-    const mins = readCustomMinutesInput();
-    const labelInput = $("custom-label").value.trim();
-    const label = labelInput || `${formatPresetMinutes(mins)} Custom`;
-    showCustomTimerBox = false;
-    $("custom-timer-box").hidden = true;
-    persist(
-      updateAppliance(state, state.activeAppliance, (cur) => ({
-        ...cur,
-        selectedPresetMinutes: mins,
-        timer: startTimerState({ minutes: mins, label })
-      }))
-    );
-    renderAll();
-    startTimerLoop();
-    maybeStartAppleTimer(mins, state.activeAppliance);
-  });
-
-  $("btn-save-custom-preset").addEventListener("click", () => {
-    const mins = readCustomMinutesInput();
-    const label = $("custom-label").value.trim();
-    persist(addCustomPreset(state, { minutes: mins, label }));
-    $("custom-label").value = "";
-    showCustomTimerBox = false;
-    $("custom-timer-box").hidden = true;
-    renderAll();
-    showToast(`Saved ${formatPresetMinutes(mins)} preset`);
-  });
-
   $("btn-timer-pause").addEventListener("click", () => {
     const app = activeApp();
     const snap = getTimerSnapshot(app.timer);
@@ -1548,7 +1432,10 @@ function bindEvents() {
   // Shortcuts view
   const updateShortcutUrlOnly = () => {
     const app = activeApp();
-    const timerMinutes = Number.parseInt($("sc-timer").value, 10) || 0;
+    const timerMinutes =
+      app.kind === "washer"
+        ? hoursToMinutes($("sc-timer").value)
+        : Number.parseInt($("sc-timer").value, 10) || 0;
     const url = buildShortcutUrl(getLiveOrDeployedBaseUrl(), {
       appliance: app.id,
       type: $("sc-type").value,
@@ -1569,9 +1456,13 @@ function bindEvents() {
   });
   $("btn-test-shortcut-url").addEventListener("click", () => {
     const type = $("sc-type").value;
-    const mins = Number.parseInt($("sc-timer").value, 10) || 0;
+    const app = activeApp();
+    const mins =
+      app.kind === "washer"
+        ? hoursToMinutes($("sc-timer").value)
+        : Number.parseInt($("sc-timer").value, 10) || 0;
     handleLogWash({
-      applianceId: state.activeAppliance,
+      applianceId: app.id,
       type,
       timerMinutes: mins > 0 ? mins : null,
       source: "shortcut"

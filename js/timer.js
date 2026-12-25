@@ -148,6 +148,12 @@ export function formatPresetMinutes(minutes) {
   return rem > 0 ? `${h}h ${rem}m` : `${h}h`;
 }
 
+export function hoursToMinutes(hours) {
+  const value = Number(hours);
+  if (!Number.isFinite(value) || value <= 0 || value > 12) return 0;
+  return Math.round(value * 60);
+}
+
 export function buildAppleTimerShortcutUrl(minutes, applianceId = "geyser") {
   const params = new URLSearchParams();
   const applianceName = applianceId === "washer" ? "Washer" : "Geyser";
